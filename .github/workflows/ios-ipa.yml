@@ -1,4 +1,5 @@
-name: Build iOS IPA
+name: Earful — iOS (.ipa)
+run-name: Earful iOS (.ipa) (${{ github.ref_name }})
 
 on:
   push:
@@ -26,14 +27,28 @@ on:
           - ad-hoc
           - development
           - app-store-connect
+      macos_runner:
+        description: "macOS Runner (ha valamelyik GitHub pool túlterhelt, válassz másikat)"
+        required: false
+        default: "macos-latest"
+        type: choice
+        options:
+          - macos-latest
+          - macos-26
+          - macos-15
+          - macos-15-intel
 
 permissions:
   contents: write
 
+concurrency:
+  group: ios-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-ios-ipa:
-    name: Build Earful iOS (.ipa)
-    runs-on: macos-15
+    name: iOS (.ipa)
+    runs-on: ${{ inputs.macos_runner || 'macos-latest' }}
 
     steps:
       - name: Checkout repository

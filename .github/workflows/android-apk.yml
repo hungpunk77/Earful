@@ -1,4 +1,5 @@
-name: Build Android APK
+name: Earful — Android (.apk)
+run-name: Earful Android (.apk) (${{ github.ref_name }})
 
 on:
   push:
@@ -23,7 +24,7 @@ permissions:
 
 jobs:
   build-android-apk:
-    name: Build Earful Android (.apk)
+    name: Android (.apk)
     runs-on: ubuntu-latest
 
     steps:

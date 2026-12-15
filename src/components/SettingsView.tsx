@@ -87,7 +87,7 @@ export const SettingsView: React.FC<SettingsViewProps> = memo(({
       'SETUP_ANDROID_DEV.md':
         'Android Development Environment:\n\n- Node.js 20+ and npm\n- OpenJDK 17\n- Android Studio / SDK Platform 34\n- Run: ./build.sh -> output/earful.apk',
       'SETUP_IOS_DEV.md':
-        'iOS IPA Build via GitHub Actions:\n\n1. Push repository to GitHub\n2. Open Actions -> Build iOS IPA\n3. Download Earful-iOS-IPA artifact (Earful-iOS-unsigned.ipa)\n4. Install on iPhone using Sideloadly, AltStore, SideStore, or TrollStore.',
+        'iOS IPA Build via GitHub Actions:\n\n1. Push repository to GitHub\n2. Open Actions -> Earful — iOS (.ipa)\n3. Download Earful-iOS-IPA artifact (Earful-iOS-unsigned.ipa)\n4. Install on iPhone using Sideloadly, AltStore, SideStore, or TrollStore.',
     };
     try {
       const res = await fetch(`/api/project-file/${encodeURIComponent(filename)}`);

@@ -6,7 +6,7 @@ Az **Earful** iOS verziója natív Capacitor (Swift + SwiftUI + `AVAudioSession`
 
 ## 1. Automatikus .ipa fordítás GitHub-on (Ajánlott — Mac nem szükséges!)
 
-A repó tartalmazza a kész **`.github/workflows/ios-ipa.yml`** GitHub Actions munkafolyamatot, amely felhős macOS gépen (`macos-15`) lefordítja az `.ipa` fájlt.
+A repó tartalmazza a kész **`.github/workflows/ios-ipa.yml`** GitHub Actions munkafolyamatot, amely felhős macOS gépen (`macos-latest`) lefordítja az `.ipa` fájlt.
 
 ### Lépések:
 1. **Töltsd fel a projektet GitHub-ra:**
@@ -19,11 +19,14 @@ A repó tartalmazza a kész **`.github/workflows/ios-ipa.yml`** GitHub Actions m
    git push -u origin main
    ```
 2. **Nyisd meg a GitHub-on az `Actions` fület:**
-   - A push után a **Build iOS IPA** munkafolyamat automatikusan elindul (vagy kézzel is elindíthatod a **Run workflow** gombbal).
+   - A push után az **Earful — iOS (.ipa)** munkafolyamat automatikusan elindul (vagy kézzel is elindíthatod a **Run workflow** gombbal).
    - Kb. 4–6 perc alatt lefordítja a webes appot és az Xcode projektet.
 3. **Töltsd le a kész `.ipa` fájlt:**
    - Kattints a zöld pipás workflow futásra, majd alul az **Artifacts** résznél töltsd le az **`Earful-iOS-IPA`** csomagot.
    - Ebben található az **`Earful-iOS-unsigned.ipa`** fájl.
+
+> **Ha `"The job was not acquired by Runner of type hosted"` / `"Internal server error"` hibát látsz:**  
+> Ez a GitHub szerveroldali macOS gépkapacitási vagy kvótahibája (még a kód fordítása előtt történik). Nyomd meg a **Re-run all jobs** gombot, vagy a **Run workflow** menüben válassz másik `macos_runner` opciót (`macos-latest`, `macos-26`, `macos-15-intel`). Privát repónál a macOS runner percek korlátozottak az ingyenes csomagban — publikus repónál a standard macOS futtatás ingyenes.
 
 ---
 
@@ -46,7 +49,7 @@ Ha rendelkezel fizetős Apple Developer fiókkal (TestFlight / Ad-Hoc), add hozz
 - `APPLE_PROVISIONING_PROFILE_BASE64`: A `.mobileprovision` profil base64-kódolva (`hu.earful.podcast` Bundle ID-ra)
 - `APPLE_TEAM_ID`: A 10 karakteres Apple Team ID
 
-Ezután az **Actions → Build iOS IPA → Run workflow** menüben válaszd a `signed` módot.
+Ezután az **Actions → Earful — iOS (.ipa) → Run workflow** menüben válaszd a `signed` módot.
 
 ---
 
