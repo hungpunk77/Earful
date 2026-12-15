@@ -1,0 +1,13 @@
+node_modules/
+build/
+dist/
+output/
+coverage/
+android/app/build/
+ios/App/build/
+*.ipa
+*.apk
+.DS_Store
+*.log
+.env*
+!.env.example

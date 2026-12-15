@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="112" fill="#13161E"/>
+  <rect x="16" y="16" width="480" height="480" rx="98" stroke="#262B38" stroke-width="4"/>
+  <defs>
+    <linearGradient id="amberGrad" x1="120" y1="120" x2="392" y2="392" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FBBF24"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </linearGradient>
+  </defs>
+  <!-- Center Studio Condenser Microphone Capsule -->
+  <rect x="216" y="138" width="80" height="142" rx="40" fill="url(#amberGrad)"/>
+  <rect x="232" y="168" width="48" height="8" rx="4" fill="#13161E"/>
+  <rect x="232" y="188" width="48" height="8" rx="4" fill="#13161E"/>
+  <rect x="232" y="208" width="48" height="8" rx="4" fill="#13161E"/>
+  <rect x="216" y="228" width="80" height="10" fill="#13161E"/>
+  <!-- U-Shaped Cradle, Stem & Base -->
+  <path d="M192 214V244C192 279.346 220.654 308 256 308C291.346 308 320 279.346 320 244V214" stroke="url(#amberGrad)" stroke-width="18" stroke-linecap="round"/>
+  <path d="M256 308V366" stroke="url(#amberGrad)" stroke-width="18" stroke-linecap="round"/>
+  <path d="M206 368H306" stroke="url(#amberGrad)" stroke-width="20" stroke-linecap="round"/>
+  <!-- Broadcast Soundwave Arcs (Left & Right) -->
+  <path d="M158 178C144 196 138 220 138 244C138 268 144 292 158 310" stroke="url(#amberGrad)" stroke-width="15" stroke-linecap="round"/>
+  <path d="M126 150C106 176 96 209 96 244C96 279 106 312 126 338" stroke="url(#amberGrad)" stroke-width="15" stroke-linecap="round"/>
+  <path d="M354 178C368 196 374 220 374 244C374 268 368 292 354 310" stroke="url(#amberGrad)" stroke-width="15" stroke-linecap="round"/>
+  <path d="M386 150C406 176 416 209 416 244C416 279 406 312 386 338" stroke="url(#amberGrad)" stroke-width="15" stroke-linecap="round"/>
+</svg>

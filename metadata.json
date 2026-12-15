@@ -1,0 +1,6 @@
+{
+  "name": "Earful",
+  "description": "Modern, testreszabható online és offline podcast lejátszó Androidra és webre tematikus mappákkal, elalvási időzítővel és OPML támogatással.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

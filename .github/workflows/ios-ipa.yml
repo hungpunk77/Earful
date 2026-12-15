@@ -1,0 +1,176 @@
+name: Build iOS IPA
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      sign_mode:
+        description: "IPA aláírás típusa (unsigned = AltStore / Sideloadly / SideStore)"
+        required: false
+        default: "unsigned"
+        type: choice
+        options:
+          - unsigned
+          - signed
+      export_method:
+        description: "Exportálási mód (csak signed módban)"
+        required: false
+        default: "ad-hoc"
+        type: choice
+        options:
+          - ad-hoc
+          - development
+          - app-store-connect
+
+permissions:
+  contents: write
+
+jobs:
+  build-ios-ipa:
+    name: Build Earful iOS (.ipa)
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Install npm dependencies
+        run: npm install --no-audit --no-fund || npm install --no-audit --no-fund --legacy-peer-deps
+
+      - name: Generate icons and build web bundle
+        run: |
+          node scripts/generate-icons.mjs
+          npm run build
+
+      - name: Prepare Capacitor iOS project
+        run: |
+          if [ ! -d "ios" ]; then
+            npx cap add ios
+          fi
+          npx cap sync ios
+          node scripts/configure-ios-native.mjs
+
+      - name: Build Unsigned IPA (no Apple Developer account required)
+        id: build_unsigned
+        if: ${{ inputs.sign_mode != 'signed' || env.APPLE_CERTIFICATE_P12_BASE64 == '' }}
+        env:
+          APPLE_CERTIFICATE_P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
+        run: |
+          mkdir -p output ios/App/build
+          rm -rf ios/App/build/Earful.xcarchive
+          xcodebuild \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -clonedSourcePackagesDirPath ios/App/build/SourcePackages \
+            archive \
+            -archivePath ios/App/build/Earful.xcarchive \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            DEVELOPMENT_TEAM=""
+
+          mkdir -p ios/App/build/payload_tmp/Payload
+          cp -R ios/App/build/Earful.xcarchive/Products/Applications/App.app ios/App/build/payload_tmp/Payload/
+          (cd ios/App/build/payload_tmp && zip -qry "$GITHUB_WORKSPACE/output/Earful-iOS-unsigned.ipa" Payload)
+          ls -lh output/Earful-iOS-unsigned.ipa
+
+      - name: Build Signed IPA (using Apple Developer GitHub Secrets)
+        id: build_signed
+        if: ${{ inputs.sign_mode == 'signed' && env.APPLE_CERTIFICATE_P12_BASE64 != '' && env.APPLE_PROVISIONING_PROFILE_BASE64 != '' && env.APPLE_TEAM_ID != '' }}
+        env:
+          APPLE_CERTIFICATE_P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_PROVISIONING_PROFILE_BASE64: ${{ secrets.APPLE_PROVISIONING_PROFILE_BASE64 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          EXPORT_METHOD: ${{ inputs.export_method || 'ad-hoc' }}
+        run: |
+          KEYCHAIN_PATH="$RUNNER_TEMP/build.keychain-db"
+          KEYCHAIN_PASS="$(openssl rand -hex 16)"
+          P12_PATH="$RUNNER_TEMP/cert.p12"
+          PROFILE_PATH="$RUNNER_TEMP/profile.mobileprovision"
+
+          echo "$APPLE_CERTIFICATE_P12_BASE64" | base64 --decode > "$P12_PATH"
+          echo "$APPLE_PROVISIONING_PROFILE_BASE64" | base64 --decode > "$PROFILE_PATH"
+
+          security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security import "$P12_PATH" -P "$APPLE_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security list-keychain -d user -s "$KEYCHAIN_PATH"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+
+          PROFILE_UUID=$(/usr/libexec/PlistBuddy -c 'Print :UUID' /dev/stdin <<< "$(security cms -D -i "$PROFILE_PATH")")
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          cp "$PROFILE_PATH" "$HOME/Library/MobileDevice/Provisioning Profiles/${PROFILE_UUID}.mobileprovision"
+
+          mkdir -p output ios/App/build
+          rm -rf ios/App/build/Earful.xcarchive ios/App/build/export
+
+          xcodebuild \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -clonedSourcePackagesDirPath ios/App/build/SourcePackages \
+            archive \
+            -archivePath ios/App/build/Earful.xcarchive \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID"
+
+          cat > ios/App/build/ExportOptions.plist <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key>
+            <string>${EXPORT_METHOD}</string>
+            <key>teamID</key>
+            <string>${APPLE_TEAM_ID}</string>
+            <key>signingStyle</key>
+            <string>automatic</string>
+          </dict>
+          </plist>
+          EOF
+
+          xcodebuild -exportArchive \
+            -archivePath ios/App/build/Earful.xcarchive \
+            -exportPath ios/App/build/export \
+            -exportOptionsPlist ios/App/build/ExportOptions.plist
+
+          IPA_FILE=$(find ios/App/build/export -maxdepth 1 -name "*.ipa" | head -n 1)
+          cp -f "$IPA_FILE" output/Earful-iOS-signed.ipa
+          ls -lh output/Earful-iOS-signed.ipa
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Earful-iOS-IPA
+          path: output/*.ipa
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Publish Release (on version tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: output/*.ipa
+
+      - name: Write Build Summary
+        run: |
+          echo "### Earful iOS IPA Build Elkészült" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "Töltsd le a **\`Earful-iOS-IPA\`** csomagot az **Artifacts** szekcióból alul." >> "$GITHUB_STEP_SUMMARY"
+          echo "- **\`Earful-iOS-unsigned.ipa\`**: Apple Developer fiók nélkül telepíthető **Sideloadly**, **AltStore**, **SideStore** vagy **TrollStore** segítségével." >> "$GITHUB_STEP_SUMMARY"
