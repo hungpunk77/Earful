@@ -153,6 +153,10 @@ export default function App() {
   // Sleep timer state
   const [sleepRemainingSec, setSleepRemainingSec] = useState<number | null>(null);
   const [sleepEndOfEpisode, setSleepEndOfEpisode] = useState(false);
+  const [sleepTimerVersion, setSleepTimerVersion] = useState(0);
+  const sleepRemainingRef = useRef<number | null>(null);
+  const sleepDeadlineMsRef = useRef<number | null>(null);
+  const syncSleepCountdownRef = useRef<() => void>(() => {});
 
   // Toast notification
   const [toast, setToast] = useState<{ message: string; type: 'info' | 'error' } | null>(null);
@@ -1250,6 +1254,9 @@ export default function App() {
       const pos = audio.currentTime || 0;
       const dur = Number.isFinite(audio.duration) ? audio.duration : 0;
 
+      // Check wall-clock sleep timer during background audio playback
+      syncSleepCountdownRef.current();
+
       // Avoid React re-renders while the screen is off or backgrounded
       if (!document.hidden) {
         const wholeSec = Math.floor(pos);
@@ -1308,6 +1315,7 @@ export default function App() {
       if (document.visibilityState === 'hidden') {
         persistProgressNow(true);
       } else if (document.visibilityState === 'visible') {
+        syncSleepCountdownRef.current();
         const pos = audio.currentTime || 0;
         const dur = Number.isFinite(audio.duration) ? audio.duration : 0;
         lastDisplayedSec = Math.floor(pos);
@@ -1370,13 +1378,15 @@ export default function App() {
       return;
     }
 
-    const now = Date.now();
-    if (now - lastRootBackAtRef.current < 3500) {
-      lastRootBackAtRef.current = 0;
-      setShowExitConfirm(true);
-    } else {
-      lastRootBackAtRef.current = now;
-      showToast(t.toastBackAgainToExit);
+    if (isNativeAndroidApp()) {
+      const now = Date.now();
+      if (now - lastRootBackAtRef.current < 3500) {
+        lastRootBackAtRef.current = 0;
+        setShowExitConfirm(true);
+      } else {
+        lastRootBackAtRef.current = now;
+        showToast(t.toastBackAgainToExit);
+      }
     }
   }, [
     showExitConfirm,
@@ -1398,54 +1408,217 @@ export default function App() {
     return () => window.removeEventListener('earful:android-back', onAndroidBack);
   }, [handleBackGesture]);
 
-  // Sleep Timer Countdown (with gentle 10-second volume fade-out)
+  // PWA / Mobile Browser Back Navigation (intercept popstate so Back navigates in-app instead of exiting)
+  const isHandlingBrowserBackRef = useRef(false);
+  const prevNavDepthRef = useRef({
+    hasChannel: false,
+    fullPlayer: false,
+    hasInspected: false,
+    tab: activeTab,
+    storagePrompt: false,
+    batteryPrompt: false,
+  });
+
+  const pushBrowserBackGuard = useCallback(() => {
+    if (isNativeAndroidApp() || typeof window === 'undefined') return;
+    try {
+      window.history.pushState({ __earfulGuard: true }, '', window.location.href);
+    } catch {
+      // ignore history errors in restricted frames
+    }
+  }, []);
+
   useEffect(() => {
-    if (sleepRemainingSec === null) return;
-    if (!isPlaying) return;
+    if (isNativeAndroidApp()) return;
 
-    const timer = setInterval(() => {
-      setSleepRemainingSec((prev) => {
-        if (prev === null) return null;
-        const next = prev - 1;
-        if (audioRef.current) {
-          if (next <= 10 && next > 0) {
-            audioRef.current.volume = Math.max(0.05, next / 10);
-          }
-        }
-        if (next <= 0) {
-          if (audioRef.current) {
-            audioRef.current.pause();
-            audioRef.current.volume = 1;
-          }
-          setIsPlaying(false);
-          showToast(t.toastSleepExpired);
-          return null;
-        }
-        return next;
-      });
-    }, 1000);
+    const ensureInitialGuard = () => {
+      const st = window.history.state as { __earfulGuard?: boolean } | null;
+      if (!st?.__earfulGuard) {
+        pushBrowserBackGuard();
+      }
+    };
 
-    return () => clearInterval(timer);
-  }, [sleepRemainingSec, isPlaying, showToast, t]);
+    let resetTimer: number | null = null;
+    const onPopState = () => {
+      isHandlingBrowserBackRef.current = true;
+      window.dispatchEvent(new CustomEvent('earful:android-back'));
+      if (resetTimer !== null) window.clearTimeout(resetTimer);
+      resetTimer = window.setTimeout(() => {
+        isHandlingBrowserBackRef.current = false;
+        resetTimer = null;
+      }, 60);
+    };
+
+    const onPushGuard = () => {
+      pushBrowserBackGuard();
+    };
+
+    window.addEventListener('pointerdown', ensureInitialGuard, { passive: true });
+    window.addEventListener('keydown', ensureInitialGuard, { passive: true });
+    window.addEventListener('popstate', onPopState);
+    window.addEventListener('earful:push-back-guard', onPushGuard);
+
+    return () => {
+      if (resetTimer !== null) window.clearTimeout(resetTimer);
+      window.removeEventListener('pointerdown', ensureInitialGuard);
+      window.removeEventListener('keydown', ensureInitialGuard);
+      window.removeEventListener('popstate', onPopState);
+      window.removeEventListener('earful:push-back-guard', onPushGuard);
+    };
+  }, [pushBrowserBackGuard]);
+
+  useEffect(() => {
+    if (isNativeAndroidApp()) return;
+    const prev = prevNavDepthRef.current;
+    const cur = {
+      hasChannel: Boolean(selectedChannel),
+      fullPlayer: fullPlayerOpen,
+      hasInspected: Boolean(inspectedEpisode),
+      tab: activeTab,
+      storagePrompt: showStoragePrompt,
+      batteryPrompt: showBatteryPrompt,
+    };
+    prevNavDepthRef.current = cur;
+
+    if (isHandlingBrowserBackRef.current) {
+      isHandlingBrowserBackRef.current = false;
+      return;
+    }
+
+    const openedNewLayer =
+      (!prev.hasChannel && cur.hasChannel) ||
+      (!prev.fullPlayer && cur.fullPlayer) ||
+      (!prev.hasInspected && cur.hasInspected) ||
+      prev.tab !== cur.tab ||
+      (!prev.storagePrompt && cur.storagePrompt) ||
+      (!prev.batteryPrompt && cur.batteryPrompt);
+
+    if (openedNewLayer) {
+      pushBrowserBackGuard();
+    }
+  }, [
+    selectedChannel,
+    fullPlayerOpen,
+    inspectedEpisode,
+    activeTab,
+    showStoragePrompt,
+    showBatteryPrompt,
+    pushBrowserBackGuard,
+  ]);
+
+  const syncSleepCountdown = useCallback(() => {
+    const deadline = sleepDeadlineMsRef.current;
+    if (deadline === null) return;
+
+    const remSec = Math.ceil((deadline - Date.now()) / 1000);
+    if (remSec <= 0) {
+      sleepDeadlineMsRef.current = null;
+      sleepRemainingRef.current = null;
+      if (audioRef.current) {
+        audioRef.current.pause();
+        try {
+          audioRef.current.volume = 1;
+        } catch {
+          // ignore on iOS WebKit where volume is hardware-controlled
+        }
+      }
+      setIsPlaying(false);
+      setSleepRemainingSec(null);
+      showToast(t.toastSleepExpired);
+      return;
+    }
+
+    if (audioRef.current && remSec <= 10) {
+      try {
+        audioRef.current.volume = Math.max(0.05, remSec / 10);
+      } catch {
+        // ignore on iOS WebKit
+      }
+    }
+
+    sleepRemainingRef.current = remSec;
+    if (!document.hidden) {
+      setSleepRemainingSec((prev) => (prev === remSec ? prev : remSec));
+    }
+  }, [showToast, t]);
+
+  useEffect(() => {
+    syncSleepCountdownRef.current = syncSleepCountdown;
+  }, [syncSleepCountdown]);
+
+  // Sleep Timer Countdown (wall-clock accurate even when locked/throttled in mobile PWAs)
+  const hasMinuteSleepTimer = sleepRemainingSec !== null;
+  useEffect(() => {
+    if (!hasMinuteSleepTimer || sleepRemainingRef.current === null) {
+      sleepDeadlineMsRef.current = null;
+      return;
+    }
+
+    if (!isPlaying) {
+      if (sleepDeadlineMsRef.current !== null) {
+        const pausedRem = Math.max(1, Math.ceil((sleepDeadlineMsRef.current - Date.now()) / 1000));
+        sleepDeadlineMsRef.current = null;
+        sleepRemainingRef.current = pausedRem;
+        setSleepRemainingSec(pausedRem);
+      }
+      if (audioRef.current) {
+        try {
+          audioRef.current.volume = 1;
+        } catch {
+          // ignore on iOS WebKit
+        }
+      }
+      return;
+    }
+
+    if (sleepDeadlineMsRef.current === null) {
+      sleepDeadlineMsRef.current = Date.now() + sleepRemainingRef.current * 1000;
+    }
+
+    const msLeft = Math.max(50, sleepDeadlineMsRef.current - Date.now());
+    const exactTimeout = setTimeout(syncSleepCountdown, msLeft + 40);
+    const interval = setInterval(syncSleepCountdown, 1000);
+
+    return () => {
+      clearTimeout(exactTimeout);
+      clearInterval(interval);
+    };
+  }, [hasMinuteSleepTimer, isPlaying, sleepTimerVersion, syncSleepCountdown]);
 
   const handleSetSleepTimer = useCallback(
     (minutes: number | null, endOfEpisode = false, silent = false) => {
-      if (audioRef.current) audioRef.current.volume = 1;
+      if (audioRef.current) {
+        try {
+          audioRef.current.volume = 1;
+        } catch {
+          // ignore on iOS WebKit
+        }
+      }
       if (endOfEpisode) {
+        sleepDeadlineMsRef.current = null;
+        sleepRemainingRef.current = null;
         setSleepRemainingSec(null);
         setSleepEndOfEpisode(true);
+        setSleepTimerVersion((v) => v + 1);
         if (!silent) showToast(t.toastSleepEndOfEpSet);
       } else if (minutes !== null) {
+        const secs = minutes * 60;
+        sleepRemainingRef.current = secs;
+        sleepDeadlineMsRef.current = isPlaying ? Date.now() + secs * 1000 : null;
         setSleepEndOfEpisode(false);
-        setSleepRemainingSec(minutes * 60);
+        setSleepRemainingSec(secs);
+        setSleepTimerVersion((v) => v + 1);
         if (!silent) showToast(t.toastSleepMinutesSet(minutes));
       } else {
+        sleepDeadlineMsRef.current = null;
+        sleepRemainingRef.current = null;
         setSleepEndOfEpisode(false);
         setSleepRemainingSec(null);
+        setSleepTimerVersion((v) => v + 1);
         if (!silent) showToast(t.toastSleepCancelled);
       }
     },
-    [showToast, t]
+    [isPlaying, showToast, t]
   );
 
   // Android / Lockscreen MediaSession & Native Foreground Service Integration
@@ -1982,7 +2155,7 @@ export default function App() {
                   style={active ? { color: 'var(--accent-primary)' } : undefined}
                 >
                   {item.icon}
-                  <span className="text-[10px] tracking-tight">{item.label}</span>
+                  <span className="text-[0.7rem] leading-tight tracking-tight">{item.label}</span>
                 </button>
               );
             })}

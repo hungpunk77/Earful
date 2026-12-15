@@ -267,7 +267,7 @@ export const ChannelDetailView: React.FC<ChannelDetailViewProps> = memo(({
                         onClick={() => onInspectEpisode(ep)}
                         className="flex-1 min-w-0 text-left cursor-pointer group"
                       >
-                        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
+                        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
                           {ep.pubDate && <span>{formatDate(ep.pubDate, lang)}</span>}
                           {ep.durationSec > 0 && (
                             <>
@@ -318,7 +318,7 @@ export const ChannelDetailView: React.FC<ChannelDetailViewProps> = memo(({
                               />
                             </div>
                             <span
-                              className="text-[11px] sm:text-xs font-mono-num shrink-0"
+                              className="text-xs font-mono-num shrink-0"
                               style={{ color: 'var(--accent-primary)' }}
                             >
                               {t.stoppedAt}: {formatDuration(progress!.positionSec)}

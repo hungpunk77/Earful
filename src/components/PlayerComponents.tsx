@@ -406,6 +406,7 @@ export const FullPlayerModal: React.FC<FullPlayerModalProps> = memo(
 
     useEffect(() => {
       if (!activeSheet) return;
+      window.dispatchEvent(new CustomEvent('earful:push-back-guard'));
       const onBackCapture = (e: Event) => {
         e.stopImmediatePropagation();
         setActiveSheet(null);
@@ -509,7 +510,7 @@ export const FullPlayerModal: React.FC<FullPlayerModalProps> = memo(
                 aria-label={`${t.skipBackward} ${skipBackwardSec}s`}
               >
                 <RotateCcw className="w-5 h-5 sm:w-6 sm:h-6" />
-                <span className="text-[10px] font-mono-num mt-0.5">-{skipBackwardSec}s</span>
+                <span className="text-[0.7rem] font-mono-num mt-0.5">-{skipBackwardSec}s</span>
               </button>
 
               <button
@@ -529,7 +530,7 @@ export const FullPlayerModal: React.FC<FullPlayerModalProps> = memo(
                 aria-label={`${t.skipForward} ${skipForwardSec}s`}
               >
                 <RotateCw className="w-5 h-5 sm:w-6 sm:h-6" />
-                <span className="text-[10px] font-mono-num mt-0.5">+{skipForwardSec}s</span>
+                <span className="text-[0.7rem] font-mono-num mt-0.5">+{skipForwardSec}s</span>
               </button>
 
               {hasNextInQueue && (
@@ -540,7 +541,7 @@ export const FullPlayerModal: React.FC<FullPlayerModalProps> = memo(
                   aria-label={t.nextEpisode}
                 >
                   <SkipForward className="w-5 h-5" />
-                  <span className="text-[10px] mt-0.5">{t.nextEpisode}</span>
+                  <span className="text-[0.7rem] mt-0.5">{t.nextEpisode}</span>
                 </button>
               )}
             </div>

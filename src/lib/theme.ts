@@ -44,10 +44,10 @@ export const ACCENT_PALETTES: Record<
 };
 
 export const FONT_SIZE_MAP: Record<FontSizeScale, { label: string; px: string }> = {
-  sm: { label: 'Kicsi', px: '14px' },
-  md: { label: 'Normál', px: '16px' },
-  lg: { label: 'Nagy', px: '18px' },
-  xl: { label: 'Extra nagy', px: '20px' },
+  sm: { label: 'Kicsi', px: '90%' },
+  md: { label: 'Normál', px: '100%' },
+  lg: { label: 'Nagy', px: '125%' },
+  xl: { label: 'Extra nagy', px: '150%' },
 };
 
 export function applyThemeSettings(settings: AppSettings, resolvedLang?: AppLanguage) {

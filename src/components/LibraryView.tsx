@@ -202,7 +202,7 @@ export const LibraryView: React.FC<LibraryViewProps> = memo(({
                             />
 
                             <div className="flex-1 min-w-0">
-                              <div className="flex items-center gap-1.5 text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 truncate">
+                              <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 truncate">
                                 <span className="truncate font-medium">{ep.podcastTitle}</span>
                                 {ep.pubDate && (
                                   <>
@@ -225,7 +225,7 @@ export const LibraryView: React.FC<LibraryViewProps> = memo(({
                               </h3>
 
                               {prog?.completed ? (
-                                <div className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                                <div className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400">
                                   <CheckCircle2 className="w-3.5 h-3.5" />
                                   <span>{t.listened}</span>
                                 </div>
@@ -241,7 +241,7 @@ export const LibraryView: React.FC<LibraryViewProps> = memo(({
                                     />
                                   </div>
                                   <span
-                                    className="text-[11px] font-mono-num shrink-0"
+                                    className="text-xs font-mono-num shrink-0"
                                     style={{ color: 'var(--accent-primary)' }}
                                   >
                                     {formatDuration(prog.positionSec)}
@@ -345,13 +345,13 @@ export const LibraryView: React.FC<LibraryViewProps> = memo(({
                               <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 line-clamp-2 leading-snug">
                                 {ep.title}
                               </p>
-                              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                              <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                                 {ep.podcastTitle}
                               </p>
                             </div>
                           </div>
 
-                          <div className="flex items-center justify-between text-[10px] text-slate-400 dark:text-slate-500 truncate pt-0.5">
+                          <div className="flex items-center justify-between text-[0.7rem] text-slate-400 dark:text-slate-500 truncate pt-0.5">
                             <span className="truncate">
                               {ep.pubDate ? formatDate(ep.pubDate, lang) : ''}
                             </span>

@@ -465,7 +465,7 @@ export const SettingsView: React.FC<SettingsViewProps> = memo(({
                     key={sz}
                     type="button"
                     onClick={() => onUpdateSettings({ fontSize: sz })}
-                    className={`min-h-[42px] rounded-xl text-xs font-semibold border cursor-pointer ${
+                    className={`min-h-[44px] px-1.5 py-1 rounded-xl text-xs leading-tight font-semibold border cursor-pointer ${
                       active
                         ? 'border-transparent'
                         : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
@@ -634,7 +634,7 @@ export const SettingsView: React.FC<SettingsViewProps> = memo(({
             </div>
 
             {lastSyncAt && (
-              <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono-num">
+              <span className="text-xs text-slate-500 dark:text-slate-400 font-mono-num">
                 {t.lastSyncLabel(
                   new Date(lastSyncAt).toLocaleTimeString(getDateLocale(lang), {
                     hour: '2-digit',

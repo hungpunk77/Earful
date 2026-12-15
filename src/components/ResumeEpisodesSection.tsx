@@ -188,7 +188,7 @@ export const ResumeEpisodesSection: React.FC<ResumeEpisodesSectionProps> = memo(
                       <p className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100 line-clamp-2 leading-snug">
                         {ep.title}
                       </p>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                         {ep.podcastTitle}
                       </p>
                     </div>
@@ -201,7 +201,7 @@ export const ResumeEpisodesSection: React.FC<ResumeEpisodesSectionProps> = memo(
                         style={{ width: `${pct}%`, backgroundColor: 'var(--accent-primary)' }}
                       />
                     </div>
-                    <p className="text-[11px] font-mono-num text-slate-500 dark:text-slate-400 truncate">
+                    <p className="text-xs font-mono-num text-slate-500 dark:text-slate-400 truncate">
                       {formatDuration(pos)}
                       {total > 0 ? ` / ${formatDuration(total)}` : ''}
                     </p>
@@ -250,7 +250,7 @@ export const ResumeEpisodesSection: React.FC<ResumeEpisodesSectionProps> = memo(
                       <p className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100 line-clamp-2 leading-snug">
                         {ep.title}
                       </p>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
                         {ep.podcastTitle}
                       </p>
                     </div>
@@ -277,7 +277,7 @@ export const ResumeEpisodesSection: React.FC<ResumeEpisodesSectionProps> = memo(
                           style={{ width: `${pct}%`, backgroundColor: 'var(--accent-primary)' }}
                         />
                       </div>
-                      <p className="text-[11px] font-mono-num text-slate-500 dark:text-slate-400 truncate">
+                      <p className="text-xs font-mono-num text-slate-500 dark:text-slate-400 truncate">
                         {formatDuration(pos)}
                         {total > 0 ? ` / ${formatDuration(total)}` : ''}
                       </p>

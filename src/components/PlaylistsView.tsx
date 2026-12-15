@@ -172,7 +172,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = memo(({
             <h2 className="text-sm sm:text-base font-semibold text-slate-900 dark:text-slate-100 truncate">
               {t.thematicFoldersTitle}
             </h2>
-            <span className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 shrink-0">
+            <span className="text-xs text-slate-500 dark:text-slate-400 shrink-0">
               {t.automaticLabel}
             </span>
           </div>
@@ -302,7 +302,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = memo(({
                                 <p className="text-xs sm:text-sm font-medium text-slate-900 dark:text-slate-100 truncate group-hover:underline">
                                   {dl.title}
                                 </p>
-                                <div className="flex items-center gap-1.5 text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 truncate tabular-nums">
+                                <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 truncate tabular-nums">
                                   <span className="truncate">{dl.podcastTitle}</span>
                                   {dl.durationSec > 0 && (
                                     <>
@@ -421,7 +421,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = memo(({
                       >
                         {ep.title}
                       </p>
-                      <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 truncate tabular-nums">
+                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate tabular-nums">
                         {ep.podcastTitle}
                         {prog?.completed
                           ? ` · ${t.listened}`
