@@ -15,8 +15,11 @@ interface EarfulNativeBridge {
   getSystemLocale?: () => Promise<{ language?: string; tag?: string }>;
   setBackgroundPlayback?: (opts: {
     active: boolean;
+    playing?: boolean;
     title?: string;
     artist?: string;
+    positionSec?: number;
+    durationSec?: number;
   }) => Promise<{ ok: boolean }>;
   setSystemBarStyle?: (opts: {
     isDark: boolean;
@@ -241,13 +244,23 @@ export async function pickNativeOpmlFile(): Promise<NativeOpmlPickResult> {
 export async function setNativeBackgroundPlayback(
   active: boolean,
   title?: string,
-  artist?: string
+  artist?: string,
+  playing = true,
+  positionSec = 0,
+  durationSec = 0
 ): Promise<void> {
   const cap = getCapacitor();
   const plugin = cap?.Plugins?.EarfulNative;
   if (plugin?.setBackgroundPlayback) {
     try {
-      await plugin.setBackgroundPlayback({ active, title, artist });
+      await plugin.setBackgroundPlayback({
+        active,
+        playing,
+        title,
+        artist,
+        positionSec: Math.max(0, Math.floor(positionSec)),
+        durationSec: Math.max(0, Math.floor(durationSec)),
+      });
     } catch {
       // ignore if service unavailable
     }

@@ -30,7 +30,7 @@ if (fs.existsSync(BUILD_GRADLE_PATH)) {
 
 fs.mkdirSync(JAVA_PKG_DIR, { recursive: true });
 
-// 1. MediaPlaybackService.java — Low-power Foreground Service for locked-screen playback
+// 1. MediaPlaybackService.java — Low-power Foreground Service with Notification.MediaStyle controls
 const serviceJava = `package hu.earful.podcast;
 
 import android.app.Notification;
@@ -41,16 +41,30 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.graphics.BitmapFactory;
+import android.media.MediaMetadata;
+import android.media.session.MediaSession;
+import android.media.session.PlaybackState;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.PowerManager;
-import androidx.core.app.NotificationCompat;
 
 public class MediaPlaybackService extends Service {
     public static final String CHANNEL_ID = "earful_playback_channel";
     public static final int NOTIFICATION_ID = 4101;
+    private static final String ACTION_PLAY_PAUSE = "hu.earful.podcast.ACTION_PLAY_PAUSE";
+    private static final String ACTION_REWIND = "hu.earful.podcast.ACTION_REWIND";
+    private static final String ACTION_FORWARD = "hu.earful.podcast.ACTION_FORWARD";
+    private static final String ACTION_STOP = "STOP";
     private static final long WAKELOCK_SLICE_MS = 45 * 60 * 1000L;
+
     private PowerManager.WakeLock wakeLock;
+    private MediaSession mediaSession;
+    private String currentTitle = "Earful";
+    private String currentArtist = "Podcast playback";
+    private boolean currentPlaying = true;
+    private long currentPositionMs = 0L;
+    private long currentDurationMs = 0L;
 
     @Override
     public void onCreate() {
@@ -61,55 +75,197 @@ public class MediaPlaybackService extends Service {
             wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Earful::AudioPlaybackWakeLock");
             wakeLock.setReferenceCounted(false);
         }
+
+        mediaSession = new MediaSession(this, "EarfulMediaSession");
+        mediaSession.setFlags(
+            MediaSession.FLAG_HANDLES_MEDIA_BUTTONS | MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS
+        );
+        mediaSession.setCallback(new MediaSession.Callback() {
+            @Override
+            public void onPlay() {
+                EarfulNativePlugin.dispatchMediaAction("play", -1);
+            }
+
+            @Override
+            public void onPause() {
+                EarfulNativePlugin.dispatchMediaAction("pause", -1);
+            }
+
+            @Override
+            public void onRewind() {
+                EarfulNativePlugin.dispatchMediaAction("rewind", -1);
+            }
+
+            @Override
+            public void onFastForward() {
+                EarfulNativePlugin.dispatchMediaAction("forward", -1);
+            }
+
+            @Override
+            public void onSkipToPrevious() {
+                EarfulNativePlugin.dispatchMediaAction("rewind", -1);
+            }
+
+            @Override
+            public void onSkipToNext() {
+                EarfulNativePlugin.dispatchMediaAction("next", -1);
+            }
+
+            @Override
+            public void onSeekTo(long pos) {
+                EarfulNativePlugin.dispatchMediaAction("seekto", Math.max(0L, pos / 1000L));
+            }
+
+            @Override
+            public void onStop() {
+                EarfulNativePlugin.dispatchMediaAction("stop", -1);
+            }
+        });
+        mediaSession.setActive(true);
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent != null && "STOP".equals(intent.getAction())) {
+        String action = intent != null ? intent.getAction() : null;
+        if (ACTION_STOP.equals(action)) {
             releaseWakeLock();
             stopForeground(true);
             stopSelf();
             return START_NOT_STICKY;
         }
+        if (ACTION_PLAY_PAUSE.equals(action)) {
+            EarfulNativePlugin.dispatchMediaAction(currentPlaying ? "pause" : "play", -1);
+            currentPlaying = !currentPlaying;
+            updateSessionAndNotification();
+            return START_NOT_STICKY;
+        }
+        if (ACTION_REWIND.equals(action)) {
+            EarfulNativePlugin.dispatchMediaAction("rewind", -1);
+            return START_NOT_STICKY;
+        }
+        if (ACTION_FORWARD.equals(action)) {
+            EarfulNativePlugin.dispatchMediaAction("forward", -1);
+            return START_NOT_STICKY;
+        }
 
-        String title = intent != null ? intent.getStringExtra("title") : "Earful";
-        String artist = intent != null ? intent.getStringExtra("artist") : "Background playback active";
-        if (title == null || title.isEmpty()) title = "Earful";
-        if (artist == null || artist.isEmpty()) artist = "Playback in progress";
+        if (intent != null) {
+            String title = intent.getStringExtra("title");
+            String artist = intent.getStringExtra("artist");
+            if (title != null && !title.isEmpty()) currentTitle = title;
+            if (artist != null && !artist.isEmpty()) currentArtist = artist;
+            currentPlaying = intent.getBooleanExtra("playing", true);
+            currentPositionMs = Math.max(0L, intent.getLongExtra("positionSec", 0L) * 1000L);
+            currentDurationMs = Math.max(0L, intent.getLongExtra("durationSec", 0L) * 1000L);
+        }
 
-        if (wakeLock != null && !wakeLock.isHeld()) {
-            wakeLock.acquire(WAKELOCK_SLICE_MS);
+        if (currentPlaying) {
+            if (wakeLock != null && !wakeLock.isHeld()) {
+                wakeLock.acquire(WAKELOCK_SLICE_MS);
+            }
+        } else {
+            releaseWakeLock();
+        }
+
+        updateSessionAndNotification();
+        return START_NOT_STICKY;
+    }
+
+    private PendingIntent buildActionIntent(String action, int requestCode) {
+        Intent i = new Intent(this, MediaPlaybackService.class);
+        i.setAction(action);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
+        return PendingIntent.getService(this, requestCode, i, flags);
+    }
+
+    private void updateSessionAndNotification() {
+        if (mediaSession != null) {
+            MediaMetadata.Builder metaBuilder = new MediaMetadata.Builder()
+                .putString(MediaMetadata.METADATA_KEY_TITLE, currentTitle)
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, currentArtist)
+                .putString(MediaMetadata.METADATA_KEY_ALBUM, "Earful");
+            if (currentDurationMs > 0) {
+                metaBuilder.putLong(MediaMetadata.METADATA_KEY_DURATION, currentDurationMs);
+            }
+            mediaSession.setMetadata(metaBuilder.build());
+
+            long actions = PlaybackState.ACTION_PLAY
+                | PlaybackState.ACTION_PAUSE
+                | PlaybackState.ACTION_PLAY_PAUSE
+                | PlaybackState.ACTION_REWIND
+                | PlaybackState.ACTION_FAST_FORWARD
+                | PlaybackState.ACTION_SKIP_TO_NEXT
+                | PlaybackState.ACTION_SKIP_TO_PREVIOUS
+                | PlaybackState.ACTION_SEEK_TO
+                | PlaybackState.ACTION_STOP;
+            int state = currentPlaying ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED;
+            PlaybackState pbState = new PlaybackState.Builder()
+                .setActions(actions)
+                .setState(state, currentPositionMs, currentPlaying ? 1.0f : 0.0f)
+                .build();
+            mediaSession.setPlaybackState(pbState);
         }
 
         Intent launchIntent = new Intent(this, MainActivity.class);
         launchIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        PendingIntent pendingIntent = PendingIntent.getActivity(
+        PendingIntent contentIntent = PendingIntent.getActivity(
             this,
             0,
             launchIntent,
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
 
-        Notification notification = new NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle(title)
-            .setContentText(artist)
+        Notification.Action rewAction = new Notification.Action.Builder(
+            android.R.drawable.ic_media_rew,
+            "Rewind",
+            buildActionIntent(ACTION_REWIND, 101)
+        ).build();
+
+        Notification.Action playPauseAction = new Notification.Action.Builder(
+            currentPlaying ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play,
+            currentPlaying ? "Pause" : "Play",
+            buildActionIntent(ACTION_PLAY_PAUSE, 102)
+        ).build();
+
+        Notification.Action fwdAction = new Notification.Action.Builder(
+            android.R.drawable.ic_media_ff,
+            "Forward",
+            buildActionIntent(ACTION_FORWARD, 103)
+        ).build();
+
+        Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+            ? new Notification.Builder(this, CHANNEL_ID)
+            : new Notification.Builder(this);
+
+        builder
+            .setContentTitle(currentTitle)
+            .setContentText(currentArtist)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentIntent(pendingIntent)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setOngoing(true)
-            .setSilent(true)
+            .setLargeIcon(BitmapFactory.decodeResource(getResources(), R.mipmap.ic_launcher))
+            .setContentIntent(contentIntent)
+            .setOngoing(currentPlaying)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .build();
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setCategory(Notification.CATEGORY_TRANSPORT)
+            .addAction(rewAction)
+            .addAction(playPauseAction)
+            .addAction(fwdAction);
+
+        if (mediaSession != null) {
+            builder.setStyle(
+                new Notification.MediaStyle()
+                    .setMediaSession(mediaSession.getSessionToken())
+                    .setShowActionsInCompactView(0, 1, 2)
+            );
+        }
+
+        Notification notification = builder.build();
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
         } else {
             startForeground(NOTIFICATION_ID, notification);
         }
-
-        return START_NOT_STICKY;
     }
 
     private void releaseWakeLock() {
@@ -127,6 +283,11 @@ public class MediaPlaybackService extends Service {
     @Override
     public void onDestroy() {
         releaseWakeLock();
+        if (mediaSession != null) {
+            mediaSession.setActive(false);
+            mediaSession.release();
+            mediaSession = null;
+        }
         super.onDestroy();
     }
 
@@ -139,10 +300,10 @@ public class MediaPlaybackService extends Service {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(
                 CHANNEL_ID,
-                "Background Podcast Playback",
+                "Podcast Playback",
                 NotificationManager.IMPORTANCE_LOW
             );
-            channel.setDescription("Continuous audio playback when the screen is locked.");
+            channel.setDescription("Media playback controls in the notification bar and lockscreen.");
             channel.setShowBadge(false);
             channel.enableVibration(false);
             channel.setSound(null, null);
@@ -195,6 +356,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.lang.ref.WeakReference;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
@@ -219,6 +381,29 @@ import java.util.Locale;
     }
 )
 public class EarfulNativePlugin extends Plugin {
+    private static WeakReference<EarfulNativePlugin> activePluginRef = new WeakReference<>(null);
+
+    @Override
+    public void load() {
+        super.load();
+        activePluginRef = new WeakReference<>(this);
+    }
+
+    public static void dispatchMediaAction(String action, long seekSec) {
+        EarfulNativePlugin plugin = activePluginRef.get();
+        if (plugin == null || plugin.getBridge() == null || plugin.getBridge().getWebView() == null) {
+            return;
+        }
+        String safeAction = action == null ? "" : action.replaceAll("[^a-z_]", "");
+        String js = "window.dispatchEvent(new CustomEvent('earful:media-action',{detail:{action:'"
+            + safeAction
+            + "',seekSec:"
+            + seekSec
+            + "}}));";
+        plugin.getBridge().getWebView().post(() ->
+            plugin.getBridge().getWebView().evaluateJavascript(js, null)
+        );
+    }
 
     @PluginMethod
     public void isIgnoringBatteryOptimizations(PluginCall call) {
@@ -441,14 +626,20 @@ public class EarfulNativePlugin extends Plugin {
     @PluginMethod
     public void setBackgroundPlayback(PluginCall call) {
         boolean active = Boolean.TRUE.equals(call.getBoolean("active", false));
+        boolean playing = !Boolean.FALSE.equals(call.getBoolean("playing", true));
         String title = call.getString("title", "Earful");
         String artist = call.getString("artist", "");
+        long positionSec = Math.max(0L, call.getInt("positionSec", 0));
+        long durationSec = Math.max(0L, call.getInt("durationSec", 0));
 
         Context ctx = getContext();
         Intent serviceIntent = new Intent(ctx, MediaPlaybackService.class);
         if (active) {
             serviceIntent.putExtra("title", title);
             serviceIntent.putExtra("artist", artist);
+            serviceIntent.putExtra("playing", playing);
+            serviceIntent.putExtra("positionSec", positionSec);
+            serviceIntent.putExtra("durationSec", durationSec);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 ctx.startForegroundService(serviceIntent);
             } else {

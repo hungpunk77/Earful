@@ -141,8 +141,13 @@ export default function App() {
   const pendingSeekRef = useRef<number | null>(null);
   const ignoreTimeUpdateUntilRef = useRef<number>(0);
   const removedEpisodeGuardRef = useRef<string | null>(null);
-  const lastNativePlaybackRef = useRef<{ active: boolean; episodeId: string | null }>({
+  const lastNativePlaybackRef = useRef<{
+    active: boolean;
+    playing: boolean;
+    episodeId: string | null;
+  }>({
     active: false,
+    playing: false,
     episodeId: null,
   });
   const [currentEpisode, setCurrentEpisode] = useState<PodcastEpisode | null>(null);
@@ -329,6 +334,13 @@ export default function App() {
     });
   }, []);
 
+  const handleChangeDiscoverCountry = useCallback(
+    (countryCode: string) => {
+      handleUpdateSettings({ discoverCountry: countryCode });
+    },
+    [handleUpdateSettings]
+  );
+
   const handleCycleSpeed = useCallback(() => {
     const currentIdx = SPEED_CYCLE_ORDER.findIndex(
       (s) => Math.abs(s - settings.playbackSpeed) < 0.05
@@ -430,7 +442,7 @@ export default function App() {
         description: data.description,
         artworkUrl: data.artworkUrl,
         websiteUrl: data.websiteUrl || '',
-        language: data.language || 'hu',
+        language: data.language || 'en',
         categories: data.categories || [],
         subscribedAt: existingSub?.subscribedAt || Date.now(),
         autoDownload: existingSub?.autoDownload ?? settings.autoDownloadNew,
@@ -468,7 +480,7 @@ export default function App() {
           description: '',
           artworkUrl: preview.artworkUrl,
           websiteUrl: '',
-          language: 'hu',
+          language: 'en',
           categories: preview.genres,
           subscribedAt: Date.now(),
           autoDownload: settings.autoDownloadNew,
@@ -1249,6 +1261,26 @@ export default function App() {
       setProgressMap((prev) => ({ ...prev, [currentEpisode.id]: rec }));
     };
 
+    const syncPositionState = () => {
+      if (!settings.notifyLockscreenControls || !('mediaSession' in navigator) || !currentEpisode) return;
+      if (typeof navigator.mediaSession.setPositionState !== 'function') return;
+      const rawDur =
+        (Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0) ||
+        currentEpisode.durationSec ||
+        0;
+      if (rawDur <= 0) return;
+      const pos = Math.min(rawDur, Math.max(0, audio.currentTime || 0));
+      try {
+        navigator.mediaSession.setPositionState({
+          duration: rawDur,
+          playbackRate: audio.playbackRate || settings.playbackSpeed || 1,
+          position: pos,
+        });
+      } catch {
+        // Ignore if browser rejects position state on transitioning stream
+      }
+    };
+
     const onTimeUpdate = () => {
       if (Date.now() < ignoreTimeUpdateUntilRef.current || audio.seeking) return;
       const pos = audio.currentTime || 0;
@@ -1263,11 +1295,13 @@ export default function App() {
         if (wholeSec !== lastDisplayedSec) {
           lastDisplayedSec = wholeSec;
           setPlaybackClockTime(pos);
+          syncPositionState();
         }
         const wholeDur = Math.round(dur);
         if (wholeDur !== lastKnownDuration) {
           lastKnownDuration = wholeDur;
           setPlaybackClockDuration(dur);
+          syncPositionState();
         }
       }
 
@@ -1279,11 +1313,23 @@ export default function App() {
       const pos = audio.currentTime || 0;
       lastDisplayedSec = Math.floor(pos);
       setPlaybackClockTime(pos);
+      syncPositionState();
       persistProgressNow(true);
+    };
+
+    const onLoadedDataOrMeta = () => {
+      syncPositionState();
     };
 
     const onEnded = () => {
       setIsPlaying(false);
+      if ('mediaSession' in navigator) {
+        try {
+          navigator.mediaSession.playbackState = 'paused';
+        } catch {
+          // ignore
+        }
+      }
       if (currentEpisode) {
         const rec: PlaybackProgress = {
           episodeId: currentEpisode.id,
@@ -1303,9 +1349,27 @@ export default function App() {
       playNextInQueue();
     };
 
-    const onPlay = () => setIsPlaying(true);
+    const onPlay = () => {
+      setIsPlaying(true);
+      if (settings.notifyLockscreenControls && 'mediaSession' in navigator) {
+        try {
+          navigator.mediaSession.playbackState = 'playing';
+        } catch {
+          // ignore
+        }
+        syncPositionState();
+      }
+    };
     const onPause = () => {
       setIsPlaying(false);
+      if (settings.notifyLockscreenControls && 'mediaSession' in navigator) {
+        try {
+          navigator.mediaSession.playbackState = 'paused';
+        } catch {
+          // ignore
+        }
+        syncPositionState();
+      }
       if (currentEpisode) {
         persistProgressNow(true);
       }
@@ -1321,11 +1385,15 @@ export default function App() {
         lastDisplayedSec = Math.floor(pos);
         lastKnownDuration = Math.round(dur);
         setPlaybackClock(pos, dur);
+        syncPositionState();
       }
     };
 
     audio.addEventListener('timeupdate', onTimeUpdate);
     audio.addEventListener('seeked', onSeeked);
+    audio.addEventListener('loadedmetadata', onLoadedDataOrMeta);
+    audio.addEventListener('loadeddata', onLoadedDataOrMeta);
+    audio.addEventListener('ratechange', onLoadedDataOrMeta);
     audio.addEventListener('ended', onEnded);
     audio.addEventListener('play', onPlay);
     audio.addEventListener('pause', onPause);
@@ -1334,12 +1402,23 @@ export default function App() {
     return () => {
       audio.removeEventListener('timeupdate', onTimeUpdate);
       audio.removeEventListener('seeked', onSeeked);
+      audio.removeEventListener('loadedmetadata', onLoadedDataOrMeta);
+      audio.removeEventListener('loadeddata', onLoadedDataOrMeta);
+      audio.removeEventListener('ratechange', onLoadedDataOrMeta);
       audio.removeEventListener('ended', onEnded);
       audio.removeEventListener('play', onPlay);
       audio.removeEventListener('pause', onPause);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, [currentEpisode, sleepEndOfEpisode, playNextInQueue, showToast, t]);
+  }, [
+    currentEpisode,
+    sleepEndOfEpisode,
+    playNextInQueue,
+    showToast,
+    t,
+    settings.notifyLockscreenControls,
+    settings.playbackSpeed,
+  ]);
 
   // Android edge back-swipe & hardware back navigation handler
   const handleBackGesture = useCallback(() => {
@@ -1623,35 +1702,39 @@ export default function App() {
 
   // Android / Lockscreen MediaSession & Native Foreground Service Integration
   useEffect(() => {
-    const active = Boolean(currentEpisode && isPlaying);
+    const active = Boolean(currentEpisode && settings.notifyLockscreenControls && (isPlaying || lastNativePlaybackRef.current.active));
     const episodeId = active && currentEpisode ? currentEpisode.id : null;
     const prev = lastNativePlaybackRef.current;
 
-    if (prev.active === active && prev.episodeId === episodeId) {
+    if (prev.active === active && prev.playing === isPlaying && prev.episodeId === episodeId) {
       return;
     }
-    lastNativePlaybackRef.current = { active, episodeId };
+    lastNativePlaybackRef.current = { active, playing: isPlaying, episodeId };
 
     if (active && currentEpisode) {
-      setNativeBackgroundPlayback(true, currentEpisode.title, currentEpisode.podcastTitle);
+      const audio = audioRef.current;
+      const posSec = audio ? audio.currentTime || 0 : 0;
+      const durSec =
+        (audio && Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0) ||
+        currentEpisode.durationSec ||
+        0;
+      setNativeBackgroundPlayback(
+        true,
+        currentEpisode.title,
+        currentEpisode.podcastTitle,
+        isPlaying,
+        posSec,
+        durSec
+      );
     } else {
       setNativeBackgroundPlayback(false);
     }
-  }, [currentEpisode, isPlaying]);
+  }, [currentEpisode, isPlaying, settings.notifyLockscreenControls]);
 
   useEffect(() => {
-    if (!settings.notifyLockscreenControls || !('mediaSession' in navigator) || !currentEpisode) {
+    if (!('mediaSession' in navigator)) {
       return;
     }
-    navigator.mediaSession.metadata = new MediaMetadata({
-      title: currentEpisode.title,
-      artist: currentEpisode.podcastTitle,
-      album: 'Earful',
-      artwork: currentEpisode.artworkUrl
-        ? [{ src: currentEpisode.artworkUrl, sizes: '512x512', type: 'image/jpeg' }]
-        : [{ src: '/pwa-512x512.png', sizes: '512x512', type: 'image/png' }],
-    });
-    navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
 
     const safeAction = (
       action: MediaSessionAction,
@@ -1664,26 +1747,143 @@ export default function App() {
       }
     };
 
-    safeAction('play', () => handleTogglePlay());
-    safeAction('pause', () => handleTogglePlay());
-    safeAction('seekbackward', () => handleSkip(-settings.skipBackwardSec));
-    safeAction('seekforward', () => handleSkip(settings.skipForwardSec));
+    if (!settings.notifyLockscreenControls || !currentEpisode) {
+      try {
+        navigator.mediaSession.metadata = null;
+        navigator.mediaSession.playbackState = 'none';
+      } catch {
+        // ignore
+      }
+      safeAction('play', null);
+      safeAction('pause', null);
+      safeAction('stop', null);
+      safeAction('seekbackward', null);
+      safeAction('seekforward', null);
+      safeAction('seekto', null);
+      safeAction('previoustrack', null);
+      safeAction('nexttrack', null);
+      return;
+    }
+
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const artworkList: MediaImage[] = [];
+    if (currentEpisode.artworkUrl && currentEpisode.artworkUrl.startsWith('http')) {
+      artworkList.push({ src: currentEpisode.artworkUrl, sizes: '512x512' });
+    }
+    if (origin) {
+      artworkList.push(
+        { src: `${origin}/pwa-512x512.png`, sizes: '512x512', type: 'image/png' },
+        { src: `${origin}/pwa-192x192.png`, sizes: '192x192', type: 'image/png' }
+      );
+    } else {
+      artworkList.push({ src: '/pwa-512x512.png', sizes: '512x512', type: 'image/png' });
+    }
+
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: currentEpisode.title,
+      artist: currentEpisode.podcastTitle || 'Earful',
+      album: 'Earful',
+      artwork: artworkList,
+    });
+    navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
+
+    const audio = audioRef.current;
+    if (audio && typeof navigator.mediaSession.setPositionState === 'function') {
+      const rawDur =
+        (Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0) ||
+        currentEpisode.durationSec ||
+        0;
+      if (rawDur > 0) {
+        try {
+          navigator.mediaSession.setPositionState({
+            duration: rawDur,
+            playbackRate: audio.playbackRate || settings.playbackSpeed || 1,
+            position: Math.min(rawDur, Math.max(0, audio.currentTime || 0)),
+          });
+        } catch {
+          // Ignore transient metadata state errors
+        }
+      }
+    }
+
+    safeAction('play', () => {
+      const el = audioRef.current;
+      if (!el) return;
+      el.play().then(() => setIsPlaying(true)).catch(() => {});
+    });
+    safeAction('pause', () => {
+      const el = audioRef.current;
+      if (!el) return;
+      el.pause();
+      setIsPlaying(false);
+    });
+    safeAction('stop', () => {
+      const el = audioRef.current;
+      if (!el) return;
+      el.pause();
+      setIsPlaying(false);
+    });
+    safeAction('seekbackward', (details) => {
+      handleSkip(-(details.seekOffset || settings.skipBackwardSec));
+    });
+    safeAction('seekforward', (details) => {
+      handleSkip(details.seekOffset || settings.skipForwardSec);
+    });
     safeAction('seekto', (details) => {
       if (typeof details.seekTime === 'number') {
         handleSeek(details.seekTime);
       }
     });
-    safeAction('nexttrack', () => playNextInQueue());
+    safeAction('previoustrack', () => {
+      handleSeek(0);
+    });
+    safeAction('nexttrack', () => {
+      playNextInQueue();
+    });
   }, [
     currentEpisode,
     isPlaying,
     settings.notifyLockscreenControls,
+    settings.playbackSpeed,
     settings.skipBackwardSec,
     settings.skipForwardSec,
-    handleTogglePlay,
     handleSkip,
     handleSeek,
     playNextInQueue,
+  ]);
+
+  useEffect(() => {
+    const onNativeMediaAction = (e: Event) => {
+      const detail = (e as CustomEvent<{ action?: string; seekSec?: number }>).detail;
+      const action = detail?.action;
+      const audio = audioRef.current;
+      if (!action || !audio || !currentEpisode) return;
+
+      if (action === 'play') {
+        audio.play().then(() => setIsPlaying(true)).catch(() => {});
+      } else if (action === 'pause' || action === 'stop') {
+        audio.pause();
+        setIsPlaying(false);
+      } else if (action === 'rewind') {
+        handleSkip(-settings.skipBackwardSec);
+      } else if (action === 'forward') {
+        handleSkip(settings.skipForwardSec);
+      } else if (action === 'next') {
+        playNextInQueue();
+      } else if (action === 'seekto' && typeof detail.seekSec === 'number' && detail.seekSec >= 0) {
+        handleSeek(detail.seekSec);
+      }
+    };
+
+    window.addEventListener('earful:media-action', onNativeMediaAction);
+    return () => window.removeEventListener('earful:media-action', onNativeMediaAction);
+  }, [
+    currentEpisode,
+    handleSkip,
+    handleSeek,
+    playNextInQueue,
+    settings.skipBackwardSec,
+    settings.skipForwardSec,
   ]);
 
   // Queue & Folder Handlers
@@ -2048,12 +2248,14 @@ export default function App() {
             />
           ) : activeTab === 'discover' ? (
             <DiscoverView
+              discoverCountry={settings.discoverCountry}
               subscribedUrls={subscribedUrls}
               isOnline={isOnline}
               inProgressEpisodes={inProgressEpisodes}
               progressMap={progressMap}
               currentEpisodeId={currentEpisode?.id}
               isPlaying={isPlaying}
+              onChangeDiscoverCountry={handleChangeDiscoverCountry}
               onPlayEpisode={playEpisode}
               onInspectEpisode={setInspectedEpisode}
               onRemoveInProgress={handleRemoveInProgress}

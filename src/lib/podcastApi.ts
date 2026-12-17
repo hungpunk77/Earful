@@ -2,6 +2,11 @@ import { CapacitorHttp } from '@capacitor/core';
 import { XMLParser } from 'fast-xml-parser';
 import type { PodcastEpisode, PodcastSearchResult } from '../types/podcast';
 import { isNativeApp } from './androidNative';
+import {
+  COUNTRY_METADATA,
+  normalizeCountryCode,
+  WORLDWIDE_COUNTRY_CODE,
+} from './countries';
 import { cleanHtmlText, decodeHtmlEntities, fixMojibake } from './textDecode';
 
 const xmlParser = new XMLParser({
@@ -12,7 +17,7 @@ const xmlParser = new XMLParser({
   parseTagValue: false,
 });
 
-const HU_GENRE_IDS: Record<string, number | undefined> = {
+const PODCAST_GENRE_IDS: Record<string, number | undefined> = {
   featured: undefined,
   tech: 1318,
   science: 1533,
@@ -33,7 +38,7 @@ const DISCOVER_QUERIES_HU: Record<string, string[]> = {
 };
 
 const FEED_LANG_STORAGE_KEY = 'earful_feed_lang_v1';
-const DISCOVER_CACHE_STORAGE_KEY = 'earful_discover_cache_v1';
+const DISCOVER_CACHE_STORAGE_KEY = 'earful_discover_cache_v2';
 const DISCOVER_FRESH_MS = 15 * 60 * 1000; // 15 minutes
 const DISCOVER_MAX_AGE_MS = 24 * 60 * 60 * 1000; // 24 hours
 const FEED_CACHE_TTL_MS = 2 * 60 * 1000; // 2 minutes
@@ -104,10 +109,10 @@ function ensureDiscoverCacheLoaded() {
   }
 }
 
-function saveDiscoverCache(category: string, items: PodcastSearchResult[]) {
+function saveDiscoverCache(cacheKey: string, items: PodcastSearchResult[]) {
   ensureDiscoverCacheLoaded();
   const entry: DiscoverCacheEntry = { items, fetchedAt: Date.now() };
-  discoverMemCache.set(category, entry);
+  discoverMemCache.set(cacheKey, entry);
   try {
     const obj: Record<string, DiscoverCacheEntry> = {};
     for (const [k, v] of discoverMemCache.entries()) {
@@ -120,10 +125,12 @@ function saveDiscoverCache(category: string, items: PodcastSearchResult[]) {
 }
 
 export function getCachedDiscoverPodcasts(
-  category: string
+  category: string,
+  country = WORLDWIDE_COUNTRY_CODE
 ): { items: PodcastSearchResult[]; isFresh: boolean } | null {
   ensureDiscoverCacheLoaded();
-  const entry = discoverMemCache.get(category);
+  const cacheKey = `${normalizeCountryCode(country)}:${category}`;
+  const entry = discoverMemCache.get(cacheKey);
   if (!entry || entry.items.length === 0) return null;
   const age = Date.now() - entry.fetchedAt;
   if (age > DISCOVER_MAX_AGE_MS) return null;
@@ -395,12 +402,66 @@ async function filterHungarianNative(
   return batch.filter((_, idx) => quickDecisions[idx] === true).slice(0, 24);
 }
 
-async function fetchNativeTopHuChart(genreId?: number, limit = 38): Promise<SearchResultWithRelease[]> {
+function matchesNativeLangList(rawLang: string, langs: string[]): boolean {
+  if (!rawLang) return false;
+  const clean = rawLang.toLowerCase().trim();
+  const base = clean.split(/[-_]/)[0];
+  return langs.some((target) => clean === target || base === target);
+}
+
+function hasNativeCountryTld(feedUrl: string, countryCode: string): boolean {
+  const meta = COUNTRY_METADATA[countryCode];
+  if (!meta) return false;
+  const lower = feedUrl.toLowerCase();
+  return meta.tlds.some((tld) => new RegExp(`${tld.replace('.', '\\.')}(/|$)`).test(lower));
+}
+
+async function prioritizeCountryNative(
+  items: SearchResultWithRelease[],
+  countryCode: string
+): Promise<PodcastSearchResult[]> {
+  const meta = COUNTRY_METADATA[countryCode];
+  if (!meta) return items;
+
+  const slice = items.slice(0, 32);
+  const scores: number[] = slice.map((item) => (hasNativeCountryTld(item.feedUrl, countryCode) ? 2 : 0));
+
+  await withDeadline(
+    Promise.all(
+      slice.map(async (item, idx) => {
+        if (scores[idx] > 0) return;
+        const lang = await detectNativeFeedLanguage(item.feedUrl);
+        if (lang && matchesNativeLangList(lang, meta.langs)) {
+          scores[idx] = 1;
+        }
+      })
+    ),
+    2000,
+    undefined
+  );
+
+  return slice
+    .map((item, idx) => ({ item, score: scores[idx], idx }))
+    .sort((a, b) => {
+      if (a.score !== b.score) return b.score - a.score;
+      return a.idx - b.idx;
+    })
+    .map((entry) => entry.item);
+}
+
+async function fetchNativeTopChart(
+  storeCountry: string,
+  genreId?: number,
+  limit = 38
+): Promise<SearchResultWithRelease[]> {
   try {
     const genreSeg = genreId ? `/genre=${genreId}` : '';
     const chartJson = await nativeGetJson<{
       feed?: { entry?: { id?: { attributes?: { 'im:id'?: string } } }[] };
-    }>(`https://itunes.apple.com/hu/rss/toppodcasts/limit=${limit}${genreSeg}/json`, 6500);
+    }>(
+      `https://itunes.apple.com/${encodeURIComponent(storeCountry)}/rss/toppodcasts/limit=${limit}${genreSeg}/json`,
+      6500
+    );
 
     const orderedIds = (chartJson.feed?.entry || [])
       .map((e) => e?.id?.attributes?.['im:id'])
@@ -408,7 +469,7 @@ async function fetchNativeTopHuChart(genreId?: number, limit = 38): Promise<Sear
     if (orderedIds.length === 0) return [];
 
     const lookupJson = await nativeGetJson<{ results?: Record<string, unknown>[] }>(
-      `https://itunes.apple.com/lookup?id=${orderedIds.join(',')}&country=hu`,
+      `https://itunes.apple.com/lookup?id=${orderedIds.join(',')}&country=${encodeURIComponent(storeCountry)}`,
       6500
     );
     const mapped = mapItunesItems(lookupJson.results || []);
@@ -420,15 +481,22 @@ async function fetchNativeTopHuChart(genreId?: number, limit = 38): Promise<Sear
   }
 }
 
-export async function discoverPodcasts(category: string): Promise<PodcastSearchResult[]> {
-  const existingInflight = inflightDiscover.get(category);
+export async function discoverPodcasts(
+  category: string,
+  country = WORLDWIDE_COUNTRY_CODE
+): Promise<PodcastSearchResult[]> {
+  const normCountry = normalizeCountryCode(country);
+  const cacheKey = `${normCountry}:${category}`;
+  const existingInflight = inflightDiscover.get(cacheKey);
   if (existingInflight) return existingInflight;
 
   const task = (async () => {
     let finalResults: PodcastSearchResult[] = [];
 
     if (!isNativeApp()) {
-      const res = await fetch(`/api/podcasts/discover?category=${encodeURIComponent(category)}`);
+      const res = await fetch(
+        `/api/podcasts/discover?category=${encodeURIComponent(category)}&country=${encodeURIComponent(normCountry)}`
+      );
       const data = await parseJsonSafe<{ results?: PodcastSearchResult[]; error?: string }>(
         res,
         'Podcast directory is currently unavailable.'
@@ -436,76 +504,102 @@ export async function discoverPodcasts(category: string): Promise<PodcastSearchR
       if (!res.ok || data.error) throw new Error(data.error || 'Failed to load');
       finalResults = data.results || [];
     } else {
-      const genreId = HU_GENRE_IDS[category];
-      const fallbackTerms = category !== 'featured' ? DISCOVER_QUERIES_HU[category] || [] : [];
+      const genreId = PODCAST_GENRE_IDS[category];
 
-      // Fetch chart and category fallback terms in parallel so category switches complete in one round trip
-      const [chartItems, fallbackBatches] = await Promise.all([
-        fetchNativeTopHuChart(genreId, 38),
-        fallbackTerms.length > 0
-          ? Promise.all(
-              fallbackTerms.map((t) =>
-                nativeGetJson<{ results?: Record<string, unknown>[] }>(
-                  `https://itunes.apple.com/search?media=podcast&entity=podcast&country=hu&lang=hu_hu&limit=15&term=${encodeURIComponent(t)}`,
-                  6500
-                )
-                  .then((d) => d.results || [])
-                  .catch(() => [])
-              )
-            )
-          : Promise.resolve([] as Record<string, unknown>[][]),
-      ]);
-
-      const mergedCandidates = mapItunesItems([
-        ...chartItems.map((c) => ({
-          collectionId: c.id,
-          collectionName: c.title,
-          artistName: c.author,
-          feedUrl: c.feedUrl,
-          artworkUrl600: c.artworkUrl,
-          genres: c.genres,
-          trackCount: c.trackCount,
-          releaseDate: c.releaseDate,
-        })),
-        ...fallbackBatches.flat(),
-      ]);
-
-      // Prefer chartItems order; merge extra search matches if needed
-      let huResults = await filterHungarianNative(chartItems, true);
-      if (category !== 'featured' && huResults.length < 12 && mergedCandidates.length > chartItems.length) {
-        const extraHu = await filterHungarianNative(
-          mapItunesItems(fallbackBatches.flat()),
-          true
-        );
-        const existing = new Set(huResults.map((x) => x.feedUrl));
-        for (const item of extraHu) {
-          if (!existing.has(item.feedUrl)) {
-            huResults.push(item);
-            existing.add(item.feedUrl);
-          }
+      if (normCountry === WORLDWIDE_COUNTRY_CODE) {
+        const [usChart, gbChart] = await Promise.all([
+          fetchNativeTopChart('us', genreId, 30),
+          category === 'featured' ? fetchNativeTopChart('gb', genreId, 16) : Promise.resolve([]),
+        ]);
+        const seen = new Set<string>();
+        for (const item of [...usChart, ...gbChart]) {
+          if (seen.has(item.feedUrl) || isBlockedPromoFeed(item.title, item.author)) continue;
+          seen.add(item.feedUrl);
+          finalResults.push(item);
+          if (finalResults.length >= 24) break;
         }
-        huResults = huResults.slice(0, 24);
+      } else if (normCountry === 'hu') {
+        const fallbackTerms = category !== 'featured' ? DISCOVER_QUERIES_HU[category] || [] : [];
+
+        // Fetch chart and category fallback terms in parallel so category switches complete in one round trip
+        const [chartItems, fallbackBatches] = await Promise.all([
+          fetchNativeTopChart('hu', genreId, 38),
+          fallbackTerms.length > 0
+            ? Promise.all(
+                fallbackTerms.map((t) =>
+                  nativeGetJson<{ results?: Record<string, unknown>[] }>(
+                    `https://itunes.apple.com/search?media=podcast&entity=podcast&country=hu&lang=hu_hu&limit=15&term=${encodeURIComponent(t)}`,
+                    6500
+                  )
+                    .then((d) => d.results || [])
+                    .catch(() => [])
+                )
+              )
+            : Promise.resolve([] as Record<string, unknown>[][]),
+        ]);
+
+        const mergedCandidates = mapItunesItems([
+          ...chartItems.map((c) => ({
+            collectionId: c.id,
+            collectionName: c.title,
+            artistName: c.author,
+            feedUrl: c.feedUrl,
+            artworkUrl600: c.artworkUrl,
+            genres: c.genres,
+            trackCount: c.trackCount,
+            releaseDate: c.releaseDate,
+          })),
+          ...fallbackBatches.flat(),
+        ]);
+
+        let huResults = await filterHungarianNative(chartItems, true);
+        if (category !== 'featured' && huResults.length < 12 && mergedCandidates.length > chartItems.length) {
+          const extraHu = await filterHungarianNative(
+            mapItunesItems(fallbackBatches.flat()),
+            true
+          );
+          const existing = new Set(huResults.map((x) => x.feedUrl));
+          for (const item of extraHu) {
+            if (!existing.has(item.feedUrl)) {
+              huResults.push(item);
+              existing.add(item.feedUrl);
+            }
+          }
+          huResults = huResults.slice(0, 24);
+        }
+        finalResults = huResults;
+      } else {
+        const chartItems = (await fetchNativeTopChart(normCountry, genreId, 38)).filter(
+          (item) => !isBlockedPromoFeed(item.title, item.author)
+        );
+        finalResults = (await prioritizeCountryNative(chartItems, normCountry)).slice(0, 24);
       }
-      finalResults = huResults;
     }
 
     if (finalResults.length > 0) {
-      saveDiscoverCache(category, finalResults);
+      saveDiscoverCache(cacheKey, finalResults);
     }
     return finalResults;
   })();
 
-  inflightDiscover.set(category, task);
+  inflightDiscover.set(cacheKey, task);
   try {
     return await task;
   } finally {
-    inflightDiscover.delete(category);
+    inflightDiscover.delete(cacheKey);
   }
 }
 
-export async function searchPodcasts(q: string): Promise<PodcastSearchResult[]> {
+export async function searchPodcasts(
+  q: string,
+  country = WORLDWIDE_COUNTRY_CODE
+): Promise<PodcastSearchResult[]> {
+  const normCountry = normalizeCountryCode(country);
+
   if (!isNativeApp()) {
-    const res = await fetch(`/api/podcasts/search?q=${encodeURIComponent(q)}`);
+    const res = await fetch(
+      `/api/podcasts/search?q=${encodeURIComponent(q)}&country=${encodeURIComponent(normCountry)}`
+    );
     const data = await parseJsonSafe<{ results?: PodcastSearchResult[]; error?: string }>(
       res,
       'Search service is currently unavailable.'
@@ -514,57 +608,108 @@ export async function searchPodcasts(q: string): Promise<PodcastSearchResult[]> 
     return data.results || [];
   }
 
-  const [huBatch, huHintBatch, intlBatch] = await Promise.all([
+  if (normCountry === WORLDWIDE_COUNTRY_CODE) {
+    const [usBatch, gbBatch] = await Promise.all([
+      nativeGetJson<{ results?: Record<string, unknown>[] }>(
+        `https://itunes.apple.com/search?media=podcast&entity=podcast&country=us&limit=25&term=${encodeURIComponent(q)}`,
+        7000
+      )
+        .then((d) => d.results || [])
+        .catch(() => []),
+      nativeGetJson<{ results?: Record<string, unknown>[] }>(
+        `https://itunes.apple.com/search?media=podcast&entity=podcast&country=gb&limit=10&term=${encodeURIComponent(q)}`,
+        7000
+      )
+        .then((d) => d.results || [])
+        .catch(() => []),
+    ]);
+    return mapItunesItems([...usBatch, ...gbBatch])
+      .filter((item) => !isBlockedPromoFeed(item.title, item.author))
+      .slice(0, 28);
+  }
+
+  if (normCountry === 'hu') {
+    const [huBatch, huHintBatch, intlBatch] = await Promise.all([
+      nativeGetJson<{ results?: Record<string, unknown>[] }>(
+        `https://itunes.apple.com/search?media=podcast&entity=podcast&country=hu&lang=hu_hu&limit=25&term=${encodeURIComponent(q)}`,
+        7000
+      )
+        .then((d) => d.results || [])
+        .catch(() => []),
+      q.toLowerCase().includes('magyar')
+        ? Promise.resolve([])
+        : nativeGetJson<{ results?: Record<string, unknown>[] }>(
+            `https://itunes.apple.com/search?media=podcast&entity=podcast&country=hu&lang=hu_hu&limit=15&term=${encodeURIComponent(`${q} magyar`)}`,
+            7000
+          )
+            .then((d) => d.results || [])
+            .catch(() => []),
+      nativeGetJson<{ results?: Record<string, unknown>[] }>(
+        `https://itunes.apple.com/search?media=podcast&entity=podcast&country=us&limit=20&term=${encodeURIComponent(q)}`,
+        7000
+      )
+        .then((d) => d.results || [])
+        .catch(() => []),
+    ]);
+
+    const merged = mapItunesItems([...huBatch, ...huHintBatch, ...intlBatch]).filter(
+      (item) => !isBlockedPromoFeed(item.title, item.author)
+    );
+
+    const slice = merged.slice(0, 28);
+    const huFlags = slice.map((item) =>
+      !looksForeignScript(`${item.title} ${item.author}`) &&
+      hasStrongHungarianSignal(`${item.title} ${item.author}`, item.feedUrl)
+    );
+
+    await withDeadline(
+      Promise.all(
+        slice.map(async (item, idx) => {
+          if (huFlags[idx] || looksForeignScript(`${item.title} ${item.author}`)) return;
+          huFlags[idx] = await isHungarianNativeItem(item);
+        })
+      ),
+      1800,
+      undefined
+    );
+
+    const scored = slice.map((item, index) => ({ item, isHu: huFlags[index], index }));
+    scored.sort((a, b) => {
+      if (a.isHu !== b.isHu) return a.isHu ? -1 : 1;
+      return a.index - b.index;
+    });
+
+    return scored.map((s) => s.item).slice(0, 28);
+  }
+
+  const itunesLang = COUNTRY_METADATA[normCountry]?.itunesLang;
+  const langParam = itunesLang ? `&lang=${encodeURIComponent(itunesLang)}` : '';
+  const [countryBatch, intlBatch] = await Promise.all([
     nativeGetJson<{ results?: Record<string, unknown>[] }>(
-      `https://itunes.apple.com/search?media=podcast&entity=podcast&country=hu&lang=hu_hu&limit=25&term=${encodeURIComponent(q)}`,
+      `https://itunes.apple.com/search?media=podcast&entity=podcast&country=${encodeURIComponent(normCountry)}${langParam}&limit=25&term=${encodeURIComponent(q)}`,
       7000
     )
       .then((d) => d.results || [])
       .catch(() => []),
-    q.toLowerCase().includes('magyar')
+    normCountry === 'us'
       ? Promise.resolve([])
       : nativeGetJson<{ results?: Record<string, unknown>[] }>(
-          `https://itunes.apple.com/search?media=podcast&entity=podcast&country=hu&lang=hu_hu&limit=15&term=${encodeURIComponent(`${q} magyar`)}`,
+          `https://itunes.apple.com/search?media=podcast&entity=podcast&country=us&limit=12&term=${encodeURIComponent(q)}`,
           7000
         )
           .then((d) => d.results || [])
           .catch(() => []),
-    nativeGetJson<{ results?: Record<string, unknown>[] }>(
-      `https://itunes.apple.com/search?media=podcast&entity=podcast&country=us&limit=20&term=${encodeURIComponent(q)}`,
-      7000
-    )
-      .then((d) => d.results || [])
-      .catch(() => []),
   ]);
 
-  const merged = mapItunesItems([...huBatch, ...huHintBatch, ...intlBatch]).filter(
+  const countryItems = mapItunesItems(countryBatch).filter(
     (item) => !isBlockedPromoFeed(item.title, item.author)
   );
-
-  const slice = merged.slice(0, 28);
-  const huFlags = slice.map((item) =>
-    !looksForeignScript(`${item.title} ${item.author}`) &&
-    hasStrongHungarianSignal(`${item.title} ${item.author}`, item.feedUrl)
+  const prioritized = await prioritizeCountryNative(countryItems, normCountry);
+  const seen = new Set(prioritized.map((x) => x.feedUrl));
+  const intlItems = mapItunesItems(intlBatch).filter(
+    (item) => !isBlockedPromoFeed(item.title, item.author) && !seen.has(item.feedUrl)
   );
-
-  await withDeadline(
-    Promise.all(
-      slice.map(async (item, idx) => {
-        if (huFlags[idx] || looksForeignScript(`${item.title} ${item.author}`)) return;
-        huFlags[idx] = await isHungarianNativeItem(item);
-      })
-    ),
-    1800,
-    undefined
-  );
-
-  const scored = slice.map((item, index) => ({ item, isHu: huFlags[index], index }));
-  scored.sort((a, b) => {
-    if (a.isHu !== b.isHu) return a.isHu ? -1 : 1;
-    return a.index - b.index;
-  });
-
-  return scored.map((s) => s.item).slice(0, 28);
+  return [...prioritized, ...intlItems].slice(0, 28);
 }
 
 export async function downloadNativeAudioBlob(audioUrl: string): Promise<Blob> {
@@ -754,7 +899,7 @@ export async function fetchPodcastFeed(feedUrl: string, forceRefresh = false): P
       }
 
       const websiteUrl = extractText(channel.link);
-      const language = extractText(channel.language) || 'hu';
+      const language = extractText(channel.language) || 'en';
       const categories = extractCategories(channel);
 
       const allEpisodes: ParsedFeedDto['episodes'] = [];

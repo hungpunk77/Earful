@@ -1,92 +1,102 @@
 # Earful
 
-Modern, testreszabható **online és offline podcast lejátszó** Androidra, iOS-re és webre (PWA), tematikus mappákkal, elalvási időzítővel és OPML támogatással.
+A modern, customizable **online and offline podcast player** for Web (PWA), Android, and iOS featuring country-aware discovery, thematic offline folders, a wall-clock accurate sleep timer, lockscreen & notification bar media controls, and OPML import/export.
 
 ---
 
-## Főbb funkciók
+## Key Features
 
-- **Felfedezés és keresés:** Magyar és nemzetközi podcastok kategóriák szerint, gyors keresővel és közvetlen RSS-hivatkozás hozzáadásával.
-- **Offline hallgatás:** Epizódok letöltése a készülékre (IndexedDB / natív tárhely), automatikus Wi-Fi-only letöltési opcióval.
-- **Tematikus és saját mappák:** Letöltött adások automatikus kategorizálása (*Tech, Hírek, Üzlet, Tudomány, Kultúra, Életmód*) vagy egyéni mappákba rendezése.
-- **Folytatás és lejátszási sor:** Félbehagyott epizódok követése (egyenkénti és egygombos tömeges törléssel), valamint testreszabható lejátszási sor.
-- **Kényelmi lejátszófunkciók:**
-  - Állítható lejátszási sebesség és ugrási időköz
-  - Elalvási időzítő (percalapú visszaszámláló vagy *Epizód vége*, lezárt képernyőn is pontos időméréssel)
-  - Zárképernyős és Bluetooth/fülhallgatós vezérlés (`MediaSession` + natív háttérszolgáltatás)
-- **OPML import / export:** Feliratkozások mentése és betöltése szabványos `.opml` fájlból.
-- **Testreszabható megjelenés:** Világos, Sötét és AMOLED téma, 5 választható akcentusszín, százalékos betűméret-skálázás (`90%–150%`), magyar / angol / német felület.
-- **PWA támogatás:** Böngészőből közvetlenül telepíthető mobilon és asztali gépen, alkalmazáson belüli visszalépés-kezeléssel.
+- **Worldwide & Country-Aware Discovery:**
+  - Browse top charts by category (*Featured, Technology, Science, Business, Culture, News, Health*) or search podcasts across Apple Podcasts.
+  - Tap the **Globe** button next to the search bar to filter by **Worldwide** (default) or pick any supported country from an alphabetical list to prioritize channels from that region.
+  - Add any podcast directly via custom RSS/Atom feed URL.
+- **Offline Listening & Smart Folders:**
+  - Download episodes locally (IndexedDB on Web/PWA and Capacitor storage on mobile) with an optional Wi-Fi-only safeguard.
+  - Automatically organizes downloaded episodes into thematic folders (*Tech & Science, News & Society, Business & Finance, Culture & History, Health & Lifestyle*) or custom user folders.
+- **Resume & Playback Queue:**
+  - Automatic playback position tracking (*Continue Listening*) with per-episode or one-tap bulk removal.
+  - Editable *Up Next* queue and one-tap folder playback.
+- **Player & Background Controls:**
+  - Adjustable playback speed (`0.5×–3.0×`) and skip intervals.
+  - Wall-clock accurate **Sleep Timer** (minute countdown or *End of episode*) that stays accurate even while backgrounded or with the screen locked.
+  - **Notification Bar & Lockscreen Controls** (`MediaSession` with position state & artwork for browsers/PWA + native Android `MediaPlaybackService` with `Notification.MediaStyle` and iOS `AVAudioSession`).
+- **Multilingual UI (Auto-Detected):**
+  - Automatically detects your device/browser language (**English**, **Hungarian**, or **German**, defaulting to **English**) with instant manual switching in **Settings**.
+- **OPML Import & Export:**
+  - Migrate subscriptions to and from AntennaPod, Pocket Casts, or Apple Podcasts using standard `.opml` files.
+- **Customizable Appearance & PWA:**
+  - Light, Dark, and AMOLED Black themes, 5 accent colors, percentage-based font scaling (`90%–150%` for browser accessibility including Firefox), and Comfortable/Compact density.
+  - Installable as a Progressive Web App (PWA) on Android, iOS Safari, Chrome, Edge, Opera, and Firefox with in-app history back navigation.
 
 ---
 
-## Automatikus fordítás GitHub Actions segítségével
+## Automated Cloud Builds (GitHub Actions)
 
-A repó két kész GitHub Actions munkafolyamatot tartalmaz, amelyek push esetén (vagy az **Actions** fülön kézzel indítva) automatikusan lefordítják a telepítőfájlokat:
+This repository includes two ready-to-run GitHub Actions workflows that build installable packages automatically on push or manual trigger from the **Actions** tab:
 
 ### 1. Android (`.apk`) — `Earful — Android (.apk)`
-- Fájl: [`.github/workflows/android-apk.yml`](.github/workflows/android-apk.yml)
-- Környezet: `ubuntu-latest`, Node.js 24, Temurin JDK 21, Android SDK 37
-- Kimenet (**Artifacts → `Earful-Android-APK`**):
-  - **`earful.apk`** *(alapértelmezett `debug` mód)* — fejlesztői kulccsal aláírt, letöltés után azonnal telepíthető Android telefonra.
-  - **`release` mód:** opcionális saját kulccsal (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` GitHub Secrets) aláírva.
+- **Workflow:** [`.github/workflows/android-apk.yml`](.github/workflows/android-apk.yml)
+- **Runner:** `ubuntu-latest`, Node.js 24, Temurin JDK 21, Android SDK 37
+- **Output (`Artifacts → Earful-Android-APK`):**
+  - **`earful.apk`** *(default `debug` mode)* — signed with a debug key and ready to install directly on Android devices.
+  - **`release` mode (optional):** configure `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` in GitHub Secrets.
 
 ### 2. iOS (`.ipa`) — `Earful — iOS (.ipa)`
-- Fájl: [`.github/workflows/ios-ipa.yml`](.github/workflows/ios-ipa.yml)
-- Környezet: `macos-latest` *(kézi indításnál választható `macos-26`, `macos-15`, `macos-15-intel` is)*, Node.js 24, Xcode
-- Kimenet (**Artifacts → `Earful-iOS-IPA`**):
-  - **`Earful-iOS-unsigned.ipa`** — Apple Developer előfizetés nélkül készül; iPhone-ra **Sideloadly**, **AltStore**, **SideStore** vagy **TrollStore** segítségével telepíthető.
-  - **`signed` mód (opcionális):** fizetős Apple Developer fiók esetén a `APPLE_CERTIFICATE_P12_BASE64`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_PROVISIONING_PROFILE_BASE64`, `APPLE_TEAM_ID` GitHub Secrets beállításával.
+- **Workflow:** [`.github/workflows/ios-ipa.yml`](.github/workflows/ios-ipa.yml)
+- **Runner:** `macos-latest` *(or select `macos-26`, `macos-15`, `macos-15-intel` on manual dispatch)*, Node.js 24, Xcode
+- **Output (`Artifacts → Earful-iOS-IPA`):**
+  - **`Earful-iOS-unsigned.ipa`** — built without requiring a paid Apple Developer membership; sideload onto iPhone/iPad using **Sideloadly**, **AltStore**, **SideStore**, or **TrollStore**.
+  - **`signed` mode (optional):** configure `APPLE_CERTIFICATE_P12_BASE64`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_PROVISIONING_PROFILE_BASE64`, and `APPLE_TEAM_ID` in GitHub Secrets.
 
 ---
 
-## Helyi fejlesztés és futtatás
+## Local Development & Running
 
-### Követelmények
-- **Node.js 24+** (a Capacitor 9 CLI miatt) és **npm**
+### Prerequisites
+- **Node.js 24+** (required by Capacitor 9 CLI) and **npm**
 
-### Webes alkalmazás indítása (fejlesztői mód)
+### Start Development Server
 ```bash
 npm install
 npm run dev
 ```
-Az alkalmazás a `http://localhost:3000` címen érhető el (Express RSS/audio proxy + Vite).
+The app runs at `http://localhost:3000` (Express RSS/audio proxy + Vite dev middleware).
 
-### Production build és indítás
+### Production Build & Start
 ```bash
 npm run build
 npm start
 ```
 
-### Helyi natív build szkriptek
-- **Android `.apk` helyi fordítása:** lásd a [`SETUP_ANDROID_DEV.md`](SETUP_ANDROID_DEV.md) útmutatót (`./build.sh`).
-- **iOS `.ipa` helyi fordítása (macOS-en):** lásd a [`SETUP_IOS_DEV.md`](SETUP_IOS_DEV.md) útmutatót (`./build-ios.sh`).
+### Local Native Builds
+- **Android `.apk`:** see [`SETUP_ANDROID_DEV.md`](SETUP_ANDROID_DEV.md) (`./build.sh`).
+- **iOS `.ipa` (macOS required):** see [`SETUP_IOS_DEV.md`](SETUP_IOS_DEV.md) (`./build-ios.sh`).
 
 ---
 
-## Technológiai stack
+## Tech Stack
 
 - **Frontend:** React 19, TypeScript, Tailwind CSS v4, Motion, Lucide Icons
-- **PWA & Offline tárolás:** `vite-plugin-pwa` (Workbox), IndexedDB (`idb`)
+- **PWA & Offline Storage:** `vite-plugin-pwa` (Workbox), IndexedDB (`idb`)
 - **Backend / Proxy:** Express (`server.ts`), `fast-xml-parser`
-- **Natív mobil csomagolás:** Capacitor 9 (`@capacitor/android`, `@capacitor/ios`, `CapacitorHttp`)
+- **Native Mobile:** Capacitor 9 (`@capacitor/android`, `@capacitor/ios`, `CapacitorHttp`)
 
 ---
 
-## Projektstruktúra
+## Project Structure
 
 ```text
-├── .github/workflows/       # GitHub Actions (Android APK & iOS IPA)
-├── public/                  # Statikus ikonok és manifest erőforrások
-├── scripts/                 # Ikon-generátor és natív Android/iOS konfiguráló szkriptek
+├── .github/workflows/       # GitHub Actions workflows (Android APK & iOS IPA)
+├── public/                  # Static app icons, Apple touch icons, and PWA assets
+├── scripts/                 # Icon generator & Android/iOS native Capacitor patchers
 ├── src/
-│   ├── components/          # UI nézetek (Felfedezés, Könyvtár, Lejátszó, Beállítások...)
-│   ├── hooks/               # PWA telepítés, online állapot hookok
-│   ├── lib/                 # RSS/API kliens, OPML, tárolás, témák, többnyelvűség (HU/EN/DE)
-│   └── types/               # TypeScript típusdefiníciók
-├── server.ts                # Express API, RSS feldolgozó és audio proxy
-├── capacitor.config.ts      # Capacitor natív konfiguráció (hu.earful.podcast)
-├── build.sh / build-ios.sh  # Helyi APK és IPA fordító szkriptek
-├── SETUP_ANDROID_DEV.md     # Részletes Android fejlesztői leírás
-└── SETUP_IOS_DEV.md         # Részletes iOS és GitHub Actions leírás
+│   ├── components/          # UI views (Discover, Library, Playlists, Player, Settings)
+│   ├── hooks/               # PWA install prompt & online status hooks
+│   ├── lib/                 # Podcast API client, countries, OPML, storage, theme, i18n (EN/DE/HU)
+│   └── types/               # TypeScript interfaces & default settings
+├── server.ts                # Express API server, RSS parser, and HTTP Range audio proxy
+├── capacitor.config.ts      # Capacitor native configuration (hu.earful.podcast)
+├── build.sh / build-ios.sh  # Local Android APK & iOS IPA build scripts
+├── SETUP_ANDROID_DEV.md     # Detailed Android build documentation
+└── SETUP_IOS_DEV.md         # Detailed iOS & GitHub Actions IPA guide
 ```

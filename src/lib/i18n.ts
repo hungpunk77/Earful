@@ -37,6 +37,11 @@ export interface Translations {
   subscribe: string;
   loadingError: string;
   searchError: string;
+  countrySelectorTitle: string;
+  countrySelectorButton: string;
+  countryWorldwide: string;
+  countryFilterPlaceholder: string;
+  countryActiveHint: (name: string) => string;
 
   // Resume Section
   continueListeningTitle: string;
@@ -310,6 +315,11 @@ const EN: Translations = {
   subscribe: 'Subscribe',
   loadingError: 'Failed to load',
   searchError: 'Search error',
+  countrySelectorTitle: 'Podcast Country / Region',
+  countrySelectorButton: 'Select country',
+  countryWorldwide: 'Worldwide',
+  countryFilterPlaceholder: 'Filter countries...',
+  countryActiveHint: (name) => `Region: ${name}`,
 
   continueListeningTitle: 'Continue Listening',
   backToHorizontalRow: 'Back to horizontal row',
@@ -418,7 +428,7 @@ const EN: Translations = {
 
   settingsSubtitle: 'Preferences, appearance and storage',
   languageTitle: 'App Language',
-  languageDesc: 'Automatically follows your Android OS language (defaults to English if unsupported).',
+  languageDesc: 'Automatically matches your device system language (English if unsupported).',
   languageAuto: 'Automatic',
   languageAutoActive: (langName) => `Active system language: ${langName}`,
   permissionsTitle: 'Check Permissions',
@@ -478,7 +488,7 @@ const EN: Translations = {
   notifyDownloadCompleteLabel: 'Download complete alert',
   notifyDownloadCompleteDesc: 'Notify when an episode finishes saving for offline use.',
   notifyLockscreenLabel: 'Lockscreen & Notification Controls',
-  notifyLockscreenDesc: 'Enable Android lockscreen and Bluetooth media controls.',
+  notifyLockscreenDesc: 'Show playback controls in the notification shade, lockscreen, and Bluetooth devices.',
   opmlTitle: 'OPML Import & Export',
   opmlDesc: (count) =>
     `Bring your subscriptions from other apps (AntennaPod, Pocket Casts, Apple Podcasts) or create a standard OPML backup (${count} channels).`,
@@ -597,6 +607,11 @@ const DE: Translations = {
   subscribe: 'Abonnieren',
   loadingError: 'Ladefehler',
   searchError: 'Suchfehler',
+  countrySelectorTitle: 'Podcast-Land / Region',
+  countrySelectorButton: 'Land auswählen',
+  countryWorldwide: 'Weltweit',
+  countryFilterPlaceholder: 'Land suchen...',
+  countryActiveHint: (name) => `Region: ${name}`,
 
   continueListeningTitle: 'Weiterspielen',
   backToHorizontalRow: 'Zur horizontalen Reihe',
@@ -705,7 +720,7 @@ const DE: Translations = {
 
   settingsSubtitle: 'Einstellungen, Design & Speicherverwaltung',
   languageTitle: 'App-Sprache',
-  languageDesc: 'Passt sich automatisch an die Android-Systemsprache an (sonst Englisch).',
+  languageDesc: 'Passt sich automatisch an die Systemsprache an (sonst Englisch).',
   languageAuto: 'Automatisch',
   languageAutoActive: (langName) => `Aktive Systemsprache: ${langName}`,
   permissionsTitle: 'Berechtigungen prüfen',
@@ -764,8 +779,8 @@ const DE: Translations = {
   notifyNewEpisodesDesc: 'Systemmeldung, wenn ein abonnierter Kanal etwas Neues veröffentlicht.',
   notifyDownloadCompleteLabel: 'Download abgeschlossen',
   notifyDownloadCompleteDesc: 'Hinweis nach Abschluss eines Offline-Downloads.',
-  notifyLockscreenLabel: 'Sperrbildschirm- & Bluetooth-Steuerung',
-  notifyLockscreenDesc: 'Mediensteuerung auf dem Android-Sperrbildschirm aktivieren.',
+  notifyLockscreenLabel: 'Sperrbildschirm- & Benachrichtigungssteuerung',
+  notifyLockscreenDesc: 'Mediensteuerung in der Benachrichtigungsleiste, auf dem Sperrbildschirm und per Bluetooth.',
   opmlTitle: 'OPML Import & Export',
   opmlDesc: (count) =>
     `Importiere deine Abos aus anderen Apps (AntennaPod, Pocket Casts, Apple Podcasts) oder erstelle ein OPML-Backup (${count} Kanäle).`,
@@ -884,6 +899,11 @@ const HU: Translations = {
   subscribe: 'Feliratkozás',
   loadingError: 'Betöltési hiba',
   searchError: 'Keresési hiba',
+  countrySelectorTitle: 'Podcast ország / régió',
+  countrySelectorButton: 'Ország kiválasztása',
+  countryWorldwide: 'Világszerte',
+  countryFilterPlaceholder: 'Ország keresése...',
+  countryActiveHint: (name) => `Régió: ${name}`,
 
   continueListeningTitle: 'Folytatás — Félbehagyott adások',
   backToHorizontalRow: 'Vissza a vízszintes sorhoz',
@@ -992,7 +1012,7 @@ const HU: Translations = {
 
   settingsSubtitle: 'Beállítások, testreszabás és tárhelykezelés',
   languageTitle: 'Alkalmazás nyelve',
-  languageDesc: 'Automatikusan követi az Android rendszer nyelvét (nem támogatott nyelv esetén angol).',
+  languageDesc: 'Automatikusan felismeri a rendszer nyelvét (nem támogatott nyelv esetén angol).',
   languageAuto: 'Automatikus',
   languageAutoActive: (langName) => `Aktív rendszernyelv: ${langName}`,
   permissionsTitle: 'Engedélyek ellenőrzése',
@@ -1051,8 +1071,8 @@ const HU: Translations = {
   notifyNewEpisodesDesc: 'Rendszerszintű értesítés, ha új adás jelenik meg a követett csatornákon.',
   notifyDownloadCompleteLabel: 'Offline letöltés kész értesítés',
   notifyDownloadCompleteDesc: 'Visszajelzés az epizód sikeres offline mentése után.',
-  notifyLockscreenLabel: 'Lejátszásvezérlő az értesítési sávon (MediaSession)',
-  notifyLockscreenDesc: 'Zárolt képernyős és Bluetooth vezérlés engedélyezése Androidon.',
+  notifyLockscreenLabel: 'Médiavezérlő az értesítési sávon és zárképernyőn',
+  notifyLockscreenDesc: 'Lejátszásvezérlő megjelenítése a felső értesítési sávon, zárolt képernyőn és Bluetooth eszközökön.',
   opmlTitle: 'OPML Import és Export',
   opmlDesc: (count) =>
     `Hozd át feliratkozásaidat más podcast alkalmazásból (AntennaPod, Pocket Casts, Apple Podcasts), vagy készíts szabványos OPML biztonsági mentést (${count} csatorna).`,

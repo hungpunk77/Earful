@@ -75,6 +75,7 @@ export interface PlaybackProgress {
 
 export interface AppSettings {
   language: LanguagePreference;
+  discoverCountry: string;
   themeMode: ThemeMode;
   accentColor: AccentColor;
   fontSize: FontSizeScale;
@@ -94,6 +95,7 @@ export interface AppSettings {
 
 export const DEFAULT_SETTINGS: AppSettings = {
   language: 'auto',
+  discoverCountry: 'worldwide',
   themeMode: 'dark',
   accentColor: 'sky',
   fontSize: 'md',
