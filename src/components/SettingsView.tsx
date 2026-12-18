@@ -1,13 +1,12 @@
-import React, { memo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import React, { memo, useRef } from 'react';
 import {
   AlertCircle,
   BatteryCharging,
   Bell,
   CheckCircle2,
   Clock,
-  Code2,
   Download,
+  ExternalLink,
   FileDown,
   FileUp,
   Gauge,
@@ -16,10 +15,8 @@ import {
   Palette,
   RefreshCw,
   ShieldCheck,
-  Smartphone,
   Trash2,
   Type,
-  X,
 } from 'lucide-react';
 import { isNativeApp, isNativeIosApp, pickNativeOpmlFile } from '../lib/androidNative';
 import { formatBytes } from '../lib/format';
@@ -76,50 +73,9 @@ export const SettingsView: React.FC<SettingsViewProps> = memo(({
 }) => {
   const { lang, t } = useI18n();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [docModal, setDocModal] = useState<{ title: string; content: string; filename: string } | null>(null);
-
-  const openProjectFile = async (filename: string, title: string) => {
-    const fallbackDocs: Record<string, string> = {
-      'build.sh':
-        'Build the Android APK from the project root:\n\n1. chmod +x build.sh\n2. ./build.sh\n\nThe compiled APK will be output to output/earful.apk.',
-      'build-ios.sh':
-        'Build the iOS IPA on macOS or via GitHub Actions (.github/workflows/ios-ipa.yml):\n\n1. chmod +x build-ios.sh\n2. ./build-ios.sh\n\nThe compiled IPA will be output to output/earful-unsigned.ipa.',
-      'SETUP_ANDROID_DEV.md':
-        'Android Development Environment:\n\n- Node.js 20+ and npm\n- OpenJDK 17\n- Android Studio / SDK Platform 34\n- Run: ./build.sh -> output/earful.apk',
-      'SETUP_IOS_DEV.md':
-        'iOS IPA Build via GitHub Actions:\n\n1. Push repository to GitHub\n2. Open Actions -> Earful — iOS (.ipa)\n3. Download Earful-iOS-IPA artifact (Earful-iOS-unsigned.ipa)\n4. Install on iPhone using Sideloadly, AltStore, SideStore, or TrollStore.',
-    };
-    try {
-      const res = await fetch(`/api/project-file/${encodeURIComponent(filename)}`);
-      const contentType = res.headers.get('content-type') || '';
-      const text = await res.text();
-      if (!res.ok || contentType.includes('text/html') || text.trim().startsWith('<')) {
-        setDocModal({
-          title,
-          filename,
-          content: fallbackDocs[filename] || t.docAvailableRoot,
-        });
-        return;
-      }
-      setDocModal({ title, content: text, filename });
-    } catch {
-      setDocModal({
-        title,
-        filename,
-        content: fallbackDocs[filename] || t.docOfflineUnavailable,
-      });
-    }
-  };
-
-  const downloadTextFile = (filename: string, content: string) => {
-    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+  const githubRepoUrl =
+    (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_GITHUB_URL ||
+    'https://github.com/hungpunk77/earful';
 
   const requestNotificationPermission = async (enabled: boolean) => {
     onUpdateSettings({ notifyNewEpisodes: enabled });
@@ -835,110 +791,37 @@ export const SettingsView: React.FC<SettingsViewProps> = memo(({
         </div>
       </section>
 
-      {/* 6. Android APK Build & Developer Docs */}
-      <section className="rounded-2xl bg-white dark:bg-[#13161E] border border-slate-200 dark:border-slate-800/80 p-4 sm:p-6 space-y-5">
-        <div className="flex items-center gap-3.5">
+      {/* 6. GitHub Repository Page */}
+      <section className="rounded-2xl bg-white dark:bg-[#13161E] border border-slate-200 dark:border-slate-800/80 p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5 min-w-0">
           <img
             src="/assets/aistudio/Gemini_Generated_Image_uzvc92uzvc92uzvc_0102b7ff.jfif"
             alt="Earful app icon"
-            className="w-14 h-14 rounded-2xl object-cover border border-slate-200 dark:border-slate-700 shrink-0"
+            className="w-12 h-12 rounded-2xl object-cover border border-slate-200 dark:border-slate-700 shrink-0"
           />
-          <div>
+          <div className="min-w-0">
             <h2 className="text-base sm:text-lg font-semibold text-slate-900 dark:text-slate-100">
-              {t.androidBuildTitle}
+              {t.githubPageTitle}
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              {t.androidBuildDesc}
+              {t.githubPageDesc}
+            </p>
+            <p className="text-xs font-mono-num text-slate-600 dark:text-slate-300 truncate mt-0.5">
+              {githubRepoUrl}
             </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-3">
-          <button
-            type="button"
-            onClick={() => openProjectFile('build.sh', t.buildScriptModalTitle)}
-            className="min-h-[44px] px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-2 cursor-pointer"
-          >
-            <Code2 className="w-4 h-4" />
-            <span>{t.viewBuildScript}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => openProjectFile('SETUP_ANDROID_DEV.md', t.devDocsModalTitle)}
-            className="min-h-[44px] px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-2 cursor-pointer"
-          >
-            <Smartphone className="w-4 h-4" />
-            <span>{t.viewDevDocs}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => openProjectFile('build-ios.sh', t.iosBuildScriptModalTitle)}
-            className="min-h-[44px] px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-2 cursor-pointer"
-          >
-            <Code2 className="w-4 h-4" />
-            <span>{t.viewIosBuildScript}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => openProjectFile('SETUP_IOS_DEV.md', t.iosDocsModalTitle)}
-            className="min-h-[44px] px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-2 cursor-pointer"
-          >
-            <Smartphone className="w-4 h-4" />
-            <span>{t.viewIosDocs}</span>
-          </button>
-        </div>
+        <a
+          href={githubRepoUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="min-h-[42px] px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
+        >
+          <span>{t.openGithubButton}</span>
+          <ExternalLink className="w-4 h-4 shrink-0" />
+        </a>
       </section>
-
-      {/* File Viewer Modal */}
-      <AnimatePresence>
-        {docModal && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.14 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
-          >
-            <motion.div
-              initial={{ opacity: 0, scale: 0.96, y: 10 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.96, y: 8 }}
-              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-              className="w-full max-w-3xl max-h-[85vh] flex flex-col rounded-2xl bg-white dark:bg-[#13161E] border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden"
-            >
-              <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4">
-                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 truncate">
-                  {docModal.title}
-                </h3>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => downloadTextFile(docModal.filename, docModal.content)}
-                    className="min-h-[38px] px-3 rounded-lg text-xs font-semibold cursor-pointer"
-                    style={{ backgroundColor: 'var(--accent-primary)', color: 'var(--accent-contrast)' }}
-                  >
-                    {t.downloadFile}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDocModal(null)}
-                    className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer"
-                    aria-label={t.close}
-                  >
-                    <X className="w-5 h-5" />
-                  </button>
-                </div>
-              </div>
-              <pre className="p-4 overflow-auto text-xs font-mono leading-relaxed text-slate-800 dark:text-slate-200 bg-slate-50 dark:bg-[#0B0D12] whitespace-pre-wrap">
-                {docModal.content}
-              </pre>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </div>
   );
 });

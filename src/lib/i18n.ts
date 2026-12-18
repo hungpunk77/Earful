@@ -214,6 +214,9 @@ export interface Translations {
   downloadFile: string;
   docAvailableRoot: string;
   docOfflineUnavailable: string;
+  githubPageTitle: string;
+  githubPageDesc: string;
+  openGithubButton: string;
 
   // PWA Install Button
   installShort: string;
@@ -507,6 +510,9 @@ const EN: Translations = {
   downloadFile: 'Download file',
   docAvailableRoot: 'This file is available in the project root directory.',
   docOfflineUnavailable: 'Viewing this file is unavailable in offline mode.',
+  githubPageTitle: 'GitHub Repository',
+  githubPageDesc: 'Source code, documentation, and releases on GitHub.',
+  openGithubButton: 'Open on GitHub',
 
   installShort: 'Install',
   installApp: 'Install App',
@@ -799,6 +805,9 @@ const DE: Translations = {
   downloadFile: 'Datei herunterladen',
   docAvailableRoot: 'Diese Datei befindet sich im Projektstammverzeichnis.',
   docOfflineUnavailable: 'Offline nicht verfügbar.',
+  githubPageTitle: 'GitHub-Seite',
+  githubPageDesc: 'Quellcode, Dokumentation und Releases auf GitHub.',
+  openGithubButton: 'Auf GitHub öffnen',
 
   installShort: 'Installieren',
   installApp: 'App installieren',
@@ -1091,6 +1100,9 @@ const HU: Translations = {
   downloadFile: 'Fájl letöltése',
   docAvailableRoot: 'Ez a fájl a projekt gyökérkönyvtárában érhető el a gépen.',
   docOfflineUnavailable: 'A fájl megtekintése offline módban nem érhető el.',
+  githubPageTitle: 'GitHub oldal',
+  githubPageDesc: 'Forráskód, dokumentáció és kiadások a GitHubon.',
+  openGithubButton: 'Megnyitás GitHubon',
 
   installShort: 'Telepítés',
   installApp: 'Alkalmazás telepítése',

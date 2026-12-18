@@ -52,15 +52,15 @@ export const ResumeEpisodesSection: React.FC<ResumeEpisodesSectionProps> = memo(
 
     return (
       <section className="space-y-2.5 min-w-0 max-w-full">
-        <div className="flex items-center justify-between gap-2 px-0.5">
+        <div className="flex items-center justify-between gap-2 px-0.5 min-w-0">
           <button
             type="button"
             onClick={() => setMosaicOpen((v) => !v)}
-            className="flex items-center gap-2 min-w-0 text-left group cursor-pointer py-1"
+            className="flex-1 flex items-center gap-2 min-w-0 text-left group cursor-pointer py-1"
             aria-expanded={mosaicOpen}
           >
             <Clock className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-primary)' }} />
-            <h2 className="text-sm sm:text-base font-semibold text-slate-900 dark:text-slate-100 truncate group-hover:underline">
+            <h2 className="text-sm sm:text-base font-semibold text-slate-900 dark:text-slate-100 leading-snug line-clamp-2 group-hover:underline">
               {t.continueListeningTitle}
             </h2>
             {mosaicOpen ? (
@@ -70,26 +70,25 @@ export const ResumeEpisodesSection: React.FC<ResumeEpisodesSectionProps> = memo(
             )}
           </button>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => setMosaicOpen((v) => !v)}
-              className="inline-flex items-center gap-1 text-xs font-mono-num text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+              className="inline-flex items-center gap-1 min-h-[34px] px-1.5 rounded-lg text-xs font-mono-num text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/60 whitespace-nowrap cursor-pointer transition-colors"
               title={mosaicOpen ? t.backToHorizontalRow : t.mosaicGridTwoCols}
             >
-              <LayoutGrid className="w-3.5 h-3.5" />
+              <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
               <span>{t.episodesCount(episodes.length)}</span>
             </button>
 
             <button
               type="button"
               onClick={onClearAll}
-              className="inline-flex items-center gap-1 min-h-[30px] px-2 rounded-lg text-xs font-medium text-rose-500 hover:bg-rose-500/10 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+              className="inline-flex items-center justify-center min-h-[34px] min-w-[34px] rounded-lg text-rose-500 hover:bg-rose-500/10 shrink-0 cursor-pointer transition-colors"
               title={t.clearContinueListening}
               aria-label={t.clearContinueListening}
             >
-              <Trash2 className="w-3.5 h-3.5 shrink-0" />
-              <span>{t.clearContinueListening}</span>
+              <Trash2 className="w-4 h-4 shrink-0" />
             </button>
 
             {!mosaicOpen && episodes.length > 1 && (
